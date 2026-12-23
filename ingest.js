@@ -301,18 +301,25 @@
   // Only adults on the roster are linked; the rest are counted so the committee can fix the roster.
   function scoutLinks(rows, roster) {
     const match = makeMatcher(roster.map(a => a.name));
-    const seen = new Set(), links = [], unmatched = new Set();
+    const seen = new Set(), links = [], extra = [], unmatched = new Set();
     for (const r of rows || []) {
       const adult = match(r.Name);
       const scouts = String(r.Scouts || "").split(/[;,]/).map(x => norm(x.replace(/"[^"]*"/g, "")).replace(/\s+/g, " ")).filter(Boolean);
       if (!scouts.length) continue;
-      if (!adult) { unmatched.add(norm(r.Name)); continue; }
+      if (!adult) {
+        // Not on the points roster: kept separately (extra) so the committee view can still show them.
+        unmatched.add(norm(r.Name));
+        const [l, f] = String(r.Name).split(",").map(norm), name = f ? `${f.replace(/"[^"]*"/g, "").trim()} ${l}` : norm(r.Name);
+        scouts.forEach(scout_name => extra.push({ scout_name, adult_name: name, rostered: false }));
+        continue;
+      }
       for (const scout_name of scouts) {
         const k = `${scout_name}|${adult}`;
         if (!seen.has(k)) { seen.add(k); links.push({ scout_name, adult_name: adult }); }
       }
     }
-    return { links, scouts: new Set(links.map(l => l.scout_name)).size, adults: new Set(links.map(l => l.adult_name)).size, unmatched: [...unmatched] };
+    const all = [...links, ...extra];
+    return { links, extra, scouts: new Set(all.map(l => l.scout_name)).size, adults: new Set(links.map(l => l.adult_name)).size, unmatched: [...unmatched] };
   }
 
   window.T420Ingest = { households, scoutLinks, parseWorkbook, buildYear, sniff, buildRoles, splitLeaders, isoDate };

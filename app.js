@@ -19,6 +19,7 @@
       } catch (e) { st.linksMsg = `Scout and activity data unavailable: ${e.message}`; }
       // Test mode: youth can't come from the database, but an uploaded 57107 file can fill the view
       // for this browser session only (st.sessionLinks lives in memory; never saved).
+      if (st.linksMsg && !st.sessionLinks) try { st.sessionLinks = JSON.parse(sessionStorage.getItem("t420_youth_session") || "null"); } catch (e) { st.sessionLinks = null; }
       if (st.linksMsg && st.sessionLinks) st.links = st.sessionLinks;
     }
     const { families, adults, entries } = st.data;
@@ -263,6 +264,16 @@
   function aAdults() {
     const local = !!(st.linksMsg && st.sessionLinks), blocked = !!st.linksMsg && !local;
     const links = st.links || [], famOf = Object.fromEntries(st.data.adults.map(a => [a.name, a.family_name]));
+    // Adults from 57107 who aren't on the points roster: place them with a rostered adult who shares a Scout,
+    // else the family whose name contains their surname, else their surname.
+    const famNames = st.fams.map(f => f.name), offRoster = [];
+    links.filter(l => l.rostered === false).forEach(l => {
+      if (offRoster.some(a => a.name === l.adult_name) || st.data.adults.some(a => a.name === l.adult_name)) return;   // once per adult
+      const partner = links.find(o => o.scout_name === l.scout_name && famOf[o.adult_name]);
+      const sur = l.adult_name.split(" ").pop().toLowerCase();
+      famOf[l.adult_name] = partner ? famOf[partner.adult_name] : famNames.find(f => f.toLowerCase().split(/[\s-]+/).includes(sur)) || l.adult_name.split(" ").pop();
+      offRoster.push({ name: l.adult_name, family_name: famOf[l.adult_name], offRoster: true });
+    });
     const linksOf = {}, scoutsOf = {};
     links.forEach((l, i) => { (linksOf[l.scout_name] = linksOf[l.scout_name] || []).push({ ...l, i }); (scoutsOf[l.adult_name] = scoutsOf[l.adult_name] || []).push(l.scout_name); });
     // A linked Scout not yet synced still shows, under the family of their first linked adult.
@@ -272,7 +283,7 @@
     const hidden = new Set(youth.filter(y => !show(y)).map(y => y.name));
     Object.keys(scoutsOf).forEach(a => (scoutsOf[a] = scoutsOf[a].filter(n => !hidden.has(n))));
     const summary = Object.fromEntries(st.fams.map(f => [f.name, f]));
-    const names = [...new Set([...st.fams.map(f => f.name), ...st.data.adults.map(a => a.family_name), ...youth.map(y => y.family_name).filter(Boolean)])]
+    const names = [...new Set([...st.fams.map(f => f.name), ...st.data.adults.map(a => a.family_name), ...offRoster.map(a => a.family_name), ...youth.map(y => y.family_name).filter(Boolean)])]
       .sort((a, b) => a.localeCompare(b));
     const open = st.openFams || (st.openFams = new Set());
     const inactive = st.data.adults.filter(a => a.active === false).length + youth.filter(y => y.active === false).length;
@@ -286,7 +297,7 @@
     const partOf = n => { const p = part[n]; if (!p) return `<span class="mute">–</span>`;
       return [p.attended && `${p.attended} attended`, p.led && `<b>${p.led} led</b>`, p.drove && `${p.drove} drove`, p.planned && `${p.planned} signed up`].filter(Boolean).join(" · "); };
     const fam = name => {
-      const ad = st.data.adults.filter(a => a.family_name === name && show(a)).sort((a, b) => a.name.localeCompare(b.name));
+      const ad = [...st.data.adults, ...offRoster].filter(a => a.family_name === name && show(a)).sort((a, b) => a.name.localeCompare(b.name));
       const yo = youth.filter(y => y.family_name === name && show(y)).sort((a, b) => a.name.localeCompare(b.name));
       if (!ad.length && !yo.length) return "";
       const f = summary[name], split = yo.some(y => new Set((linksOf[y.name] || []).map(l => famOf[l.adult_name])).size > 1);
@@ -294,7 +305,9 @@
           <span class="small mute">${ad.length} adult${ad.length === 1 ? "" : "s"} · ${yo.length} youth${f ? ` · ${f.total} of ${f.target} pts` : ""}</span>
           ${split ? `<span class="flag">⚑ a Scout's adults are in different households</span>` : ""}</summary>
         <table class="small"><thead><tr><th>Adult</th><th>Household</th><th>Registered</th><th>YPT current</th><th>Youth</th><th>${st.year} activity</th></tr></thead><tbody>
-        ${ad.map(a => `<tr><td>${esc(a.name)}${off(a)}</td>
+        ${ad.map(a => a.offRoster ? `<tr><td>${esc(a.name)} <span class="pill pending">not on points roster</span></td>
+          <td colspan="3" class="small mute">In TroopWebHost Adult Involvement only - import the annual summary or add them to credit points.</td>
+          <td>${esc((scoutsOf[a.name] || []).sort().join(", "))}</td><td class="small">${partOf(a.name)}</td></tr>` : `<tr><td>${esc(a.name)}${off(a)}</td>
           <td><input list="famList2" data-ad-fam="${esc(a.name)}" value="${esc(a.family_name)}" style="width:170px"></td>
           <td><input type="checkbox" data-ad-reg="${esc(a.name)}" ${a.registered !== false ? "checked" : ""}></td><td>${yptSel(a)}</td>
           <td>${esc((scoutsOf[a.name] || []).sort().join(", "))}</td><td class="small">${partOf(a.name)}</td></tr>`).join("") || `<tr><td colspan="6" class="mute">No adults on the roster.</td></tr>`}
@@ -309,8 +322,8 @@
         Youth names are committee-only and never published.</p>
       ${blocked ? `<p class="flag">${esc(st.linksMsg)}</p>
           <p class="small">To see each family's youth now, upload TroopWebHost <b>Adult Involvement</b> (57107). It is read in this browser only and
-          never saved - reloading the page clears it. <input type="file" id="youthXls" accept=".xls,.xlsx,.csv" style="width:auto"></p>`
-        : local ? `<p class="msg ok small">Youth from the uploaded Adult Involvement file - <b>this browser session only, not saved</b>. Reload to clear.
+          never saved - closing the tab clears it. <input type="file" id="youthXls" accept=".xls,.xlsx,.csv" style="width:auto"></p>`
+        : local ? `<p class="msg ok small">Youth from the uploaded Adult Involvement file - <b>this browser tab only, not saved</b>. Closing the tab clears it.
           <button class="ghost sm" id="clearYouth">Clear now</button></p>`
         : `<p class="small">${ls ? `Last synced from TroopWebHost ${esc(new Date(ls.finished_at).toLocaleString())}${ls.by_email ? ` by ${esc(ls.by_email)}` : ""}
             (${esc(Object.entries(ls.counts || {}).filter(([k]) => ["families", "adults", "youth", "activities"].includes(k)).map(([k, v]) => `${v} ${k}`).join(", "))}).`
@@ -437,8 +450,8 @@
       else if (t.dataset.reject) { const n = prompt("Reason for the claimant (optional):") ?? ""; await S.review(+t.dataset.reject, "rejected", who(), n); say("Rejected."); }
       else if (t.dataset.reopen) { await S.review(+t.dataset.reopen, "pending", null); say("Reopened."); }
       else if (t.dataset.del) { if (!confirm("Delete this entry permanently?")) return; await S.deleteEntry(+t.dataset.del); say("Deleted."); }
-      else if (t.id === "logout") { await S.logout(); st.me = null; st.linkImport = null; st.sessionLinks = null; }
-      else if (t.id === "clearYouth") { st.sessionLinks = null; }
+      else if (t.id === "logout") { await S.logout(); st.me = null; st.linkImport = null; st.sessionLinks = null; sessionStorage.removeItem("t420_youth_session"); }
+      else if (t.id === "clearYouth") { st.sessionLinks = null; sessionStorage.removeItem("t420_youth_session"); }
       else if (t.id === "doLinks") {
         const r = st.linkImport;
         if (!confirm(`Save ${r.links.length} Scout ↔ adult links for ${st.year}? They replace this year's TroopWebHost links.`)) return;
@@ -524,8 +537,10 @@
         const k = T420Ingest.sniff(await t.files[0].arrayBuffer());
         if (k?.kind !== "involvement") { say("That isn't the Adult Involvement (57107) export.", false); return render(); }
         const r = T420Ingest.scoutLinks(k.rows, st.data.adults);
-        st.sessionLinks = r.links.map(l => ({ year: st.year, ...l, source: "twh" }));
-        say(`Showing ${r.scouts} youth for ${r.adults} adults - this session only, not saved.${r.unmatched.length ? ` ${r.unmatched.length} adults weren't on the roster.` : ""}`);
+        st.sessionLinks = [...r.links, ...r.extra].map(l => ({ year: st.year, ...l, source: "twh" }));
+        // sessionStorage: survives a reload, cleared when the tab is closed. Never sent to the database.
+        sessionStorage.setItem("t420_youth_session", JSON.stringify(st.sessionLinks));
+        say(`Showing ${r.scouts} youth - this browser tab only, not saved.${r.unmatched.length ? ` ${r.unmatched.length} adults with Scouts aren't on the points roster; they're shown under their family, marked.` : ""}`);
         return refresh();
       }
       if (t.id === "xls" && t.files.length) {
