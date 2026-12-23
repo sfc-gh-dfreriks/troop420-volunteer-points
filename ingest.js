@@ -1,9 +1,11 @@
 // TroopWebHost "Event Participation Annual Summary" (.XLS) -> roster + points entries.
 // The export is per-person annual totals. Scout rows are used only to count Scouts
-// per family surname; youth names are never stored or published.
+// per family surname; youth names are never published. The only place they are kept is
+// the admin-only scout_links table, filled from Adult Involvement (57107) by scoutLinks().
 (function () {
   const norm = s => String(s || "").trim();
   const num = v => (typeof v === "number" ? v : parseFloat(v)) || 0;
+  const rate = id => window.T420.BY_ID[id].pts;   // points come from the points list in rules.js
 
   function parseWorkbook(arrayBuffer) {
     const wb = XLSX.read(arrayBuffer, { type: "array" });
@@ -69,14 +71,14 @@
       if (trips > 0) entries.push({
         year, family_name: a.family_name, adult_name: a.name, role_id: "overnight",
         contribution: `Overnight adult - ${trips} trip${trips > 1 ? "s" : ""} (${allNights} camping nights in TroopWebHost${covered ? `; ${covered} credited as week-long events/training` : ""})`,
-        band: 25, points: 25 * trips, work_date: asOf, source: "twh", status: "approved", reviewed_by: "TroopWebHost import"
+        band: rate("overnight"), points: rate("overnight") * trips, work_date: asOf, source: "twh", status: "approved", reviewed_by: "TroopWebHost import"
       });
       const hours = p.service + (cfg.includeConservationHours ? p.conservation : 0);
       const credits = Math.floor(hours / cfg.serviceHoursPerCredit);
       if (credits > 0) entries.push({
         year, family_name: a.family_name, adult_name: a.name, role_id: "service_volunteer",
         contribution: `Service - ${hours} hours in TroopWebHost (${credits} x ${cfg.serviceHoursPerCredit}h credits)`,
-        band: 10, points: 10 * credits, work_date: asOf, source: "twh", status: "approved", reviewed_by: "TroopWebHost import"
+        band: rate("service_volunteer"), points: rate("service_volunteer") * credits, work_date: asOf, source: "twh", status: "approved", reviewed_by: "TroopWebHost import"
       });
     }
     adults.forEach(a => delete a._p);
@@ -252,17 +254,17 @@
       const nights = Math.max(0, t.nights - (coveredNights[adult] || 0)), trips = Math.floor(nights / cfg.twh.campingNightsPerTrip);
       if (trips > 0) push({ year, family_name: famOf[adult], adult_name: adult, role_id: "overnight",
         contribution: `Overnight adult - ${trips} trip${trips > 1 ? "s" : ""} (${nights} camping nights from TroopWebHost event participation)`,
-        band: 25, points: 25 * trips, work_date: today > yearEnd ? yearEnd : today, source: "twh", status: "pending" }, `twh:hrs:${year}:${adult}:overnight`);
+        band: rate("overnight"), points: rate("overnight") * trips, work_date: today > yearEnd ? yearEnd : today, source: "twh", status: "pending" }, `twh:hrs:${year}:${adult}:overnight`);
       const credits = Math.floor(t.hours / cfg.twh.serviceHoursPerCredit);
       if (credits > 0) push({ year, family_name: famOf[adult], adult_name: adult, role_id: "service_volunteer",
         contribution: `Service - ${t.hours} hours from TroopWebHost event participation (${credits} x ${cfg.twh.serviceHoursPerCredit}h credits)`,
-        band: 10, points: 10 * credits, work_date: today > yearEnd ? yearEnd : today, source: "twh", status: "pending" }, `twh:hrs:${year}:${adult}:service`);
+        band: rate("service_volunteer"), points: rate("service_volunteer") * credits, work_date: today > yearEnd ? yearEnd : today, source: "twh", status: "pending" }, `twh:hrs:${year}:${adult}:service`);
     }
     return { entries: out, newAdults, coveredNights, unmatched: [...unmatched].length, unmappedPositions: [...unmappedPositions], unmappedTypes: [...unmappedTypes] };
   }
 
   // 57107 Adult Involvement: adults who share a Scout are one household, whatever their surnames.
-  // Returns proposed merges [{ name, families, adults, checked, note }]. Scout names stay in memory only.
+  // Returns proposed merges [{ name, families, adults, checked, note }]. Scout names are not part of the result.
   function households(rows, roster) {
     const match = makeMatcher(roster.map(a => a.name));
     const famOf = Object.fromEntries(roster.map(a => [a.name, a.family_name]));
@@ -295,5 +297,23 @@
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  window.T420Ingest = { households, parseWorkbook, buildYear, sniff, buildRoles, splitLeaders, isoDate };
+  // 57107 Adult Involvement -> [{ scout_name, adult_name }] for the admin-only scout_links table.
+  // Only adults on the roster are linked; the rest are counted so the committee can fix the roster.
+  function scoutLinks(rows, roster) {
+    const match = makeMatcher(roster.map(a => a.name));
+    const seen = new Set(), links = [], unmatched = new Set();
+    for (const r of rows || []) {
+      const adult = match(r.Name);
+      const scouts = String(r.Scouts || "").split(/[;,]/).map(x => norm(x.replace(/"[^"]*"/g, "")).replace(/\s+/g, " ")).filter(Boolean);
+      if (!scouts.length) continue;
+      if (!adult) { unmatched.add(norm(r.Name)); continue; }
+      for (const scout_name of scouts) {
+        const k = `${scout_name}|${adult}`;
+        if (!seen.has(k)) { seen.add(k); links.push({ scout_name, adult_name: adult }); }
+      }
+    }
+    return { links, scouts: new Set(links.map(l => l.scout_name)).size, adults: new Set(links.map(l => l.adult_name)).size, unmatched: [...unmatched] };
+  }
+
+  window.T420Ingest = { households, scoutLinks, parseWorkbook, buildYear, sniff, buildRoles, splitLeaders, isoDate };
 })();

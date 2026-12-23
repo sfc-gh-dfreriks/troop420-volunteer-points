@@ -9,6 +9,15 @@
 
   async function load() {
     st.data = await S.yearData(st.year, isAdmin());
+    // Scout <-> adult links and the TroopWebHost sync data hold youth names: fetched only for a signed-in committee member.
+    st.links = []; st.youth = []; st.activities = []; st.attendance = []; st.lastSync = null; st.linksMsg = null;
+    if (isAdmin()) {
+      st.linksMsg = S.linksBlocked();
+      if (!st.linksMsg) try {
+        [st.links, st.youth, st.activities, st.attendance, st.lastSync] = await Promise.all(
+          [S.scoutLinks(st.year), S.youth(st.year), S.activities(st.year), S.attendance(st.year), S.lastSync()]);
+      } catch (e) { st.linksMsg = `Scout and activity data unavailable: ${e.message}`; }
+    }
     const { families, adults, entries } = st.data;
     st.fams = families.map(f => T420.familySummary(
       { ...f, registered_adults: adults.filter(a => a.family_name === f.name && a.registered !== false).length },
@@ -32,7 +41,7 @@
         <div class="kpi"><b>${F.length}</b><span>families</span></div>
         <div class="kpi"><b>${met}</b><span>commitment met</span></div>
         <div class="kpi"><b>${tot.toLocaleString()}</b><span>points earned of ${need.toLocaleString()} expected</span></div>
-        <div class="kpi"><b>${F.filter(f => f.tier && f.tier.min >= 150).length}</b><span>Silver or above</span></div>
+        <div class="kpi"><b>${F.filter(f => f.tier && f.tier.min >= 250).length}</b><span>Silver or above</span></div>
       </div>
       <div class="card"><h2>${st.year} family standings</h2>
         <p class="mute small">Every family sees every family's total. Targets shown are the published target only. ${pub ? `Published through ${esc(pub)}.` : ""} Click a family for its tracker.</p>
@@ -46,8 +55,8 @@
     return f.lines.map(l => {
       const role = T420.BY_ID[l.role_id] || {};
       return { Family: f.name, Adult: l.adult_name, Contribution: l.contribution, Date: l.work_date,
-        Band: `${l.band} - ${T420.BANDS[l.band] || role.group || ""}`, Points: l.counted + (l.capped ? ` (capped from ${l.points})` : ""),
-        "Running total": l.running, Target: f.target, "Logged by": LOGGED[l.source] || l.source,
+        Type: role.retired ? "Retired role" : (role.group || ""), Points: l.counted,
+        "Running total": l.running + (f.registration || 0), Target: f.target, "Logged by": LOGGED[l.source] || l.source,
         Audit: l.reviewed_by ? `${l.reviewed_by}${l.reviewed_at ? " · " + l.reviewed_at.slice(0, 10) : ""}` : "" };
     });
   }
@@ -56,16 +65,18 @@
     const f = st.fams.find(x => x.name === name);
     if (!f) return `<div class="card">Family not found. <a href="#standings">Back</a></div>`;
     const rows = trackerRows(f);
+    // Registration is family credit worked out from the roster, shown first.
+    const reg = f.registration ? `<tr><td colspan="2">Adult registration (${f.registered_adults} registered adult${f.registered_adults === 1 ? "" : "s"})</td><td></td><td>Family credit</td><td class="n">${f.registration}</td><td class="n">${f.registration}</td><td>Roster</td><td></td></tr>` : "";
     const pend = isAdmin() ? st.data.entries.filter(e => e.family_name === name && e.status === "pending") : [];
     return `<div class="card"><a href="#standings" class="small">← All families</a>
       <h2>${esc(f.name)} family · ${st.year}</h2>
       <div class="grid"><div class="kpi"><b>${f.total}</b><span>points counted</span></div><div class="kpi"><b>${f.target}</b><span>target</span></div>
-      <div class="kpi"><b>${Math.max(0, f.target - f.total)}</b><span>to go</span></div><div class="kpi"><b>${f.tier ? esc(f.tier.name) : "-"}</b><span>${f.tier ? esc(f.tier.note) : "recognition starts at 100"}</span></div></div>
+      <div class="kpi"><b>${Math.max(0, f.target - f.total)}</b><span>to go</span></div><div class="kpi"><b>${f.tier ? esc(f.tier.name) : "-"}</b><span>${f.tier ? esc(f.tier.note) : `recognition starts at ${T420.TIERS[T420.TIERS.length - 1].min}`}</span></div></div>
       ${bar(f)}
       <h3>Tracker</h3>
-      <table class="small"><thead><tr>${["Adult", "Contribution", "Date", "Band", "Points", "Running total", "Logged by", "Audit"].map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>
-      ${rows.map(r => `<tr><td>${esc(r.Adult)}</td><td>${esc(r.Contribution)}</td><td>${fmtDate(r.Date)}</td><td>${esc(r.Band)}</td><td class="n">${esc(r.Points)}</td><td class="n">${r["Running total"]}</td><td>${esc(r["Logged by"])}</td><td class="mute">${esc(r.Audit)}</td></tr>`).join("")
-        || `<tr><td colspan="8" class="mute">Nothing logged yet.</td></tr>`}</tbody></table>
+      <table class="small"><thead><tr>${["Adult", "Contribution", "Date", "Type", "Points", "Running total", "Logged by", "Audit"].map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>
+      ${reg}${rows.map(r => `<tr><td>${esc(r.Adult)}</td><td>${esc(r.Contribution)}</td><td>${fmtDate(r.Date)}</td><td>${esc(r.Type)}</td><td class="n">${esc(r.Points)}</td><td class="n">${r["Running total"]}</td><td>${esc(r["Logged by"])}</td><td class="mute">${esc(r.Audit)}</td></tr>`).join("")
+        || (reg ? "" : `<tr><td colspan="8" class="mute">Nothing logged yet.</td></tr>`)}</tbody></table>
       ${pend.length ? `<p class="flag">${pend.length} claim(s) awaiting committee review.</p>` : ""}
       <p><a href="#claim" data-prefill="${esc(f.name)}">Missing something? Log it →</a></p></div>`;
   }
@@ -97,7 +108,7 @@
           <label>How many (trips, boards, Scouts…)<input name="qty" type="number" min="1" max="20" value="1"></label>
         </div>
         <label>Event and detail<textarea name="notes" required placeholder="e.g. Oct campout at Camp Wente, overnight both nights; drove the Smith and Lee boys"></textarea></label>
-        <p class="small mute">Not claimable: driving only your own Scout, work inside a post you hold, or work not yet done. Micro-tasks and meetings cap at 30, merit badge counselling at 60.</p>
+        <p class="small mute">Not claimable: driving only your own Scout, work inside a post you hold, or work not yet done. Adult registration is credited automatically from the roster.</p>
         <button>Submit for verification</button>
       </form></div>`;
   }
@@ -105,25 +116,38 @@
   function vPoints() {
     const groups = {};
     T420.CATALOG.filter(r => !r.adminOnly).forEach(r => (groups[r.group] = groups[r.group] || []).push(r));
-    return `<div class="card"><h2>Points list</h2><p class="mute">Seven values on the ladder: ${T420.LADDER.join(", ")}. Nothing else appears anywhere.</p>
-      ${Object.entries(groups).map(([g, rs]) => `<h3>${esc(g)}</h3><table class="price"><tbody>${rs.map(r =>
-        `<tr><td>${esc(r.name)}${r.reg ? ' <span class="pill">registered adult</span>' : ""}${r.cap ? ` <span class="pill pending">cap ${r.cap === "mbc" ? 60 : 30}/yr</span>` : ""}${r.kind === "post" ? ' <span class="mute small">· once per year</span>' : ""}</td><td class="n"><b>${r.pts}</b></td></tr>`).join("")}</tbody></table>`).join("")}</div>`;
+    const open = T420.CATALOG.filter(r => r.open && !r.retired);
+    return `<div class="card"><h2>Points list</h2>
+      <p class="mute">Target: <b>${T420.TARGET} points per family</b> (${T420.FIRST_YEAR_TARGET} in a family's first year). Adult registration counts automatically:
+        ${T420.REGISTRATION.one} for one registered adult, ${T420.REGISTRATION.twoPlus} for two or more.</p>
+      ${open.length ? `<div class="msg ok"><b>Open positions:</b> ${open.map(r => esc(r.name)).join(" · ")}. Interested? Speak to whoever holds the post now, or the Committee Chair.</div>` : ""}
+      ${Object.entries(groups).map(([g, rs]) => `<h3>${esc(g)}</h3><table class="price small"><thead><tr><th>Role or activity</th><th>Currently held by</th><th class="n">Points</th></tr></thead><tbody>${rs.map(r =>
+        `<tr><td><b>${esc(r.name)}</b>${r.reg ? ' <span class="pill">registered adult</span>' : ""}${r.kind === "post" ? ' <span class="mute small">· once per year</span>' : ""}
+            ${r.open ? ' <span class="pill pending">open – interested?</span>' : ""}${r.desc ? `<div class="mute small">${esc(r.desc)}</div>` : ""}${r.note ? `<div class="small flag">${esc(r.note)}</div>` : ""}</td>
+          <td class="small">${esc(r.holder || "")}</td><td class="n"><b>${r.noClaim && !r.pts ? "–" : r.pts}</b></td></tr>`).join("")}</tbody></table>`).join("")}
+      <h3>Four routes to ${T420.TARGET}</h3><p class="mute small">Examples of how different families reach the target.</p>
+      <div class="grid">${T420.ROUTES.map(rt => { const ls = rt.lines.map(T420.routeLine);
+        return `<div class="kpi" style="text-align:left"><b style="font-size:1rem">${esc(rt.name)}</b><table class="small"><tbody>
+          ${ls.map(l => `<tr><td>${esc(l.name)}</td><td class="n">${l.pts}</td></tr>`).join("")}
+          <tr><td><b>Total</b></td><td class="n"><b>${ls.reduce((a, l) => a + l.pts, 0)}</b></td></tr></tbody></table></div>`; }).join("")}</div></div>`;
   }
 
   function vRules() {
+    const T = T420.TIERS;
     return `<div class="card"><h2>How it works</h2>
       <h3>The expectation</h3><ul>
-        <li><b>100 points per family</b> per Scouting year (1 Jan – 31 Dec, closing with recharter). One target per family, not per Scout.</li>
-        <li><b>Single registered adult household: 60.</b> <b>Joining mid-year:</b> 25 per remaining quarter.</li>
+        <li><b>${T420.TARGET} points per family</b> per Scouting year (1 Jan – 31 Dec, closing with recharter). One target per family, not per Scout.</li>
+        <li><b>First-year families: ${T420.FIRST_YEAR_TARGET}.</b></li>
+        <li><b>Adult registration counts:</b> ${T420.REGISTRATION.one} points for one registered adult, ${T420.REGISTRATION.twoPlus} for two or more - added automatically.</li>
         <li><b>Hardship:</b> a quiet word with the Committee Chair adjusts the target. Only the target is published, never the reason.</li>
         <li><b>Contribution in lieu</b> at a rate the committee sets annually${st.data.settings?.in_lieu_rate ? ` (${esc(st.data.settings.in_lieu_rate)} this year)` : ""}.</li></ul>
       <h3>Before any points</h3><p>Current Youth Protection Training for every registered adult (0 points, it's the entry condition). Two-deep leadership always.</p>
       <h3>Rules that keep it honest</h3><ul>
         <li>No double counting inside a role you hold. One post, one claim.</li><li>Your own Scout's transport is not service.</li>
-        <li>Micro-tasks (incl. committee meetings) cap at 30; merit badge counselling at 60.</li><li>Points are earned when the work is done.</li></ul>
-      <h3>Recognition</h3><table><tbody>${T420.TIERS.slice().reverse().map(t => `<tr><td><b>${esc(t.name)}</b></td><td class="n">${t.min}${t.min === 300 ? "+" : ""}</td><td class="mute">${esc(t.note)}</td></tr>`).join("")}</tbody></table>
+        <li>No caps: every meeting, board and shift counts.</li><li>Points are earned when the work is done.</li></ul>
+      <h3>Recognition</h3><table><tbody>${T.slice().reverse().map(t => `<tr><td><b>${esc(t.name)}</b></td><td class="n">${t.min}${t === T[0] ? "+" : ""}</td><td class="mute">${esc(t.note)}</td></tr>`).join("")}</tbody></table>
       <h3>Where points come from</h3><p>Camping nights and service hours are imported from TroopWebHost's annual summary
-        (${cfg.twh.campingNightsPerTrip} nights = one overnight-adult trip at 25; every ${cfg.twh.serviceHoursPerCredit} service hours = one 10-point service credit).
+        (${cfg.twh.campingNightsPerTrip} nights = one overnight-adult trip at ${T420.BY_ID.overnight.pts}; every ${cfg.twh.serviceHoursPerCredit} service hours = one ${T420.BY_ID.service_volunteer.pts}-point service credit).
         Everything else is self-reported here and verified by the volunteer committee. The Chair spot-audits but never verifies their own line; disputes go to the committee.</p></div>`;
   }
 
@@ -144,12 +168,12 @@
 
   function vAdmin() {
     if (!isAdmin()) return vLogin();
-    const tabs = [["queue", "Approval queue"], ["add", "Add entry"], ["import", "Import TroopWebHost"], ["families", "Families & targets"], ["adults", "Adults"], ["settings", "Settings & export"]];
+    const tabs = [["queue", "Approval queue"], ["add", "Add entry"], ["import", "Import TroopWebHost"], ["families", "Families & targets"], ["adults", "Families, adults & youth"], ["activities", "Activities"], ["settings", "Settings & export"]];
     const pending = st.data.entries.filter(e => e.status === "pending").length;
     return `<div class="tabs2">${tabs.map(([k, l]) => `<button data-atab="${k}" class="${st.adminTab === k ? "on" : ""}">${l}${k === "queue" && pending ? ` (${pending})` : ""}</button>`).join("")}
       <span style="margin-left:auto" class="small mute">Signed in as ${esc(st.me.adult_name || st.me.email)} <button class="ghost sm" id="logout">Sign out</button></span></div>
       ${st.flash ? `<div class="msg ${st.flash.ok ? "ok" : "err"}">${esc(st.flash.text)}</div>` : ""}
-      ${({ queue: aQueue, add: aAdd, import: aImport, families: aFamilies, adults: aAdults, settings: aSettings })[st.adminTab]()}`;
+      ${({ queue: aQueue, add: aAdd, import: aImport, families: aFamilies, adults: aAdults, activities: aActivities, settings: aSettings })[st.adminTab]()}`;
   }
 
   function aQueue() {
@@ -198,6 +222,11 @@
           <td>${esc(h.families.join(" + "))}${h.note ? `<div class="flag">⚑ ${esc(h.note)}</div>` : ""}</td><td>${esc(h.adults.join(", "))}</td></tr>`).join("")}</tbody></table>
         <p><button id="doHouseholds">Merge ticked households</button> <span class="small mute">Lines and Scout counts move to the new family name, and the merge is remembered on re-import.</span></p>`
         : `<p class="mute">Every household with a shared Scout is already one family.</p>`}` : ""}
+      ${st.linkImport ? `<h3>Scouts and their adults (admin-only)</h3>
+        <p>${st.linkImport.scouts} Scouts linked to ${st.linkImport.adults} adults on the roster.
+        ${st.linkImport.unmatched.length ? `<span class="flag">⚑ ${st.linkImport.unmatched.length} adults with Scouts are not on the roster and were skipped: ${esc(st.linkImport.unmatched.join(", "))}</span>` : ""}</p>
+        ${st.linksMsg ? `<p class="flag">${esc(st.linksMsg)}</p>`
+          : `<p><button id="doLinks">Save Scout ↔ adult links</button> <span class="small mute">Replaces this year's TroopWebHost links; links added by the committee are kept. Visible only to signed-in committee members, never published.</span></p>`}` : ""}
       <p class="small mute">Positions and event leaders become <b>pending suggestions</b> in the Approval queue for the committee to confirm. Import the annual summary first so leaders can be matched to adults.</p>
       <input type="file" id="xls" accept=".xls,.xlsx,.csv" multiple>
       ${st.roles ? (() => { const r = st.roles.result; const by = {}; r.entries.forEach(e => { by[e.role_id] = (by[e.role_id] || 0) + 1; });
@@ -220,23 +249,86 @@
   }
 
   function aFamilies() {
-    return `<div class="card"><h2>Families & targets</h2><p class="mute small">Leave override blank to use the rule (100; 60 single registered adult; 25 × remaining quarters if joined mid-year). Overrides publish only the number.</p>
-      <table class="small"><thead><tr><th>Family</th><th class="n">Scouts</th><th class="n">Reg. adults</th><th>Joined in quarter</th><th>Target override</th><th class="n">Published target</th><th class="n">Points</th><th>Merge into</th></tr></thead><tbody>
+    return `<div class="card"><h2>Families & targets</h2><p class="mute small">Leave override blank to use the rule (${T420.TARGET}; ${T420.FIRST_YEAR_TARGET} in a family's first year). Overrides publish only the number. Points include the adult-registration credit.</p>
+      <table class="small"><thead><tr><th>Family</th><th class="n">Scouts</th><th class="n">Reg. adults</th><th>First year</th><th>Target override</th><th class="n">Published target</th><th class="n">Points</th><th>Merge into</th></tr></thead><tbody>
       ${st.fams.map(f => `<tr><td><b>${esc(f.name)}</b></td><td class="n">${f.scouts ?? ""}</td><td class="n">${f.registered_adults}</td>
-        <td><select data-fam-q="${esc(f.name)}"><option value="">Full year</option>${[2, 3, 4].map(q => `<option ${f.join_quarter == q ? "selected" : ""} value="${q}">Q${q}</option>`).join("")}</select></td>
+        <td><input type="checkbox" style="width:auto" data-fam-first="${esc(f.name)}" ${f.first_year ? "checked" : ""}></td>
         <td><input type="number" min="0" style="width:90px" data-fam-t="${esc(f.name)}" value="${f.target_override ?? ""}"></td><td class="n">${f.target}</td><td class="n">${f.total}</td>
         <td><select data-fam-merge="${esc(f.name)}"><option value="">—</option>${st.fams.filter(o => o.name !== f.name).map(o => `<option value="${esc(o.name)}">${esc(o.name)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table>
       <p class="small mute">Merge combines two households (e.g. a Scout listed under "Gurney" and a parent under "Gurney Greene"). Adults, Scouts count and every line move across, and the merge is remembered on TroopWebHost re-import.</p></div>`;
   }
 
+  // FAMILY -> ADULTS -> YOUTH. Youth come from the TroopWebHost sync (twh_sync.py) and the Scout <-> adult links.
   function aAdults() {
-    return `<div class="card"><h2>Adults</h2><p class="mute small">Registration and YPT drive the claim checks. Changing a household moves the adult's lines and is remembered on re-import.</p>
-      <table class="small"><thead><tr><th>Adult</th><th>Household</th><th>Registered</th><th>YPT current</th></tr></thead><tbody>
-      ${st.data.adults.slice().sort((a, b) => a.name.localeCompare(b.name)).map(a => `<tr><td>${esc(a.name)}</td>
-        <td><input list="famList2" data-ad-fam="${esc(a.name)}" value="${esc(a.family_name)}" style="width:170px"></td>
-        <td><input type="checkbox" data-ad-reg="${esc(a.name)}" ${a.registered !== false ? "checked" : ""}></td>
-        <td><select data-ad-ypt="${esc(a.name)}">${[["", "unknown"], ["true", "yes"], ["false", "no"]].map(([v, l]) => `<option value="${v}" ${String(a.ypt_current ?? "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></td></tr>`).join("")}
-      </tbody></table><datalist id="famList2">${st.fams.map(f => `<option value="${esc(f.name)}">`).join("")}</datalist></div>`;
+    const links = st.links || [], famOf = Object.fromEntries(st.data.adults.map(a => [a.name, a.family_name]));
+    const linksOf = {}, scoutsOf = {};
+    links.forEach((l, i) => { (linksOf[l.scout_name] = linksOf[l.scout_name] || []).push({ ...l, i }); (scoutsOf[l.adult_name] = scoutsOf[l.adult_name] || []).push(l.scout_name); });
+    // A linked Scout not yet synced still shows, under the family of their first linked adult.
+    const youth = [...(st.youth || [])];
+    Object.keys(linksOf).filter(n => !youth.some(y => y.name === n)).forEach(n => youth.push({ name: n, family_name: famOf[linksOf[n][0].adult_name] || "", active: true, unsynced: true }));
+    const show = p => st.showInactive || p.active !== false;
+    const hidden = new Set(youth.filter(y => !show(y)).map(y => y.name));
+    Object.keys(scoutsOf).forEach(a => (scoutsOf[a] = scoutsOf[a].filter(n => !hidden.has(n))));
+    const summary = Object.fromEntries(st.fams.map(f => [f.name, f]));
+    const names = [...new Set([...st.fams.map(f => f.name), ...st.data.adults.map(a => a.family_name), ...youth.map(y => y.family_name).filter(Boolean)])]
+      .sort((a, b) => a.localeCompare(b));
+    const open = st.openFams || (st.openFams = new Set());
+    const inactive = st.data.adults.filter(a => a.active === false).length + youth.filter(y => y.active === false).length;
+    const ls = st.lastSync;
+    const yptSel = a => `<select data-ad-ypt="${esc(a.name)}">${[["", "unknown"], ["true", "yes"], ["false", "no"]].map(([v, l]) => `<option value="${v}" ${String(a.ypt_current ?? "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    const off = p => p.active === false ? ` <span class="pill rejected">inactive</span>` : "";
+    const fam = name => {
+      const ad = st.data.adults.filter(a => a.family_name === name && show(a)).sort((a, b) => a.name.localeCompare(b.name));
+      const yo = youth.filter(y => y.family_name === name && show(y)).sort((a, b) => a.name.localeCompare(b.name));
+      if (!ad.length && !yo.length) return "";
+      const f = summary[name], split = yo.some(y => new Set((linksOf[y.name] || []).map(l => famOf[l.adult_name])).size > 1);
+      return `<details class="fam" data-famrow="${esc(name)}" ${open.has(name) ? "open" : ""}><summary><b>${esc(name)}</b>
+          <span class="small mute">${ad.length} adult${ad.length === 1 ? "" : "s"} · ${yo.length} youth${f ? ` · ${f.total} of ${f.target} pts` : ""}</span>
+          ${split ? `<span class="flag">⚑ a Scout's adults are in different households</span>` : ""}</summary>
+        <table class="small"><thead><tr><th>Adult</th><th>Household</th><th>Registered</th><th>YPT current</th><th>Youth</th></tr></thead><tbody>
+        ${ad.map(a => `<tr><td>${esc(a.name)}${off(a)}</td>
+          <td><input list="famList2" data-ad-fam="${esc(a.name)}" value="${esc(a.family_name)}" style="width:170px"></td>
+          <td><input type="checkbox" data-ad-reg="${esc(a.name)}" ${a.registered !== false ? "checked" : ""}></td><td>${yptSel(a)}</td>
+          <td>${esc((scoutsOf[a.name] || []).sort().join(", "))}</td></tr>`).join("") || `<tr><td colspan="5" class="mute">No adults on the roster.</td></tr>`}
+        </tbody></table>
+        ${st.linksMsg ? "" : `<table class="small"><thead><tr><th>Youth</th><th>Adults</th></tr></thead><tbody>
+        ${yo.map(y => `<tr><td>${esc(y.name)}${off(y)}${y.unsynced ? ` <span class="mute">(not in last sync)</span>` : ""}</td>
+          <td>${(linksOf[y.name] || []).map(l => `${esc(l.adult_name)}${famOf[l.adult_name] && famOf[l.adult_name] !== name ? ` <span class="flag">(${esc(famOf[l.adult_name])})</span>` : ""}${l.source === "admin" ? ` <span class="mute">(committee)</span>` : ""} <button class="ghost sm" data-unlink="${l.i}" title="Remove link">×</button>`).join("<br>") || `<span class="flag">⚑ no adult linked</span>`}</td></tr>`).join("") || `<tr><td colspan="2" class="mute">No youth.</td></tr>`}
+        </tbody></table>`}</details>`;
+    };
+    return `<div class="card"><h2>Families, adults & youth</h2>
+      <p class="mute small">Family → adults → youth. Registration and YPT drive the claim checks; changing an adult's household moves their lines and is remembered on re-import.
+        Youth names are committee-only and never published.</p>
+      ${st.linksMsg ? `<p class="flag">${esc(st.linksMsg)}</p>`
+        : `<p class="small">${ls ? `Last synced from TroopWebHost ${esc(new Date(ls.finished_at).toLocaleString())}${ls.by_email ? ` by ${esc(ls.by_email)}` : ""}
+            (${esc(Object.entries(ls.counts || {}).filter(([k]) => ["families", "adults", "youth", "activities"].includes(k)).map(([k, v]) => `${v} ${k}`).join(", "))}).`
+            : `Not synced from TroopWebHost yet: run <code>python3 twh_sync.py</code> in troop420-tools.`}</p>`}
+      <p class="small"><label style="display:inline"><input type="checkbox" id="showInactive" style="width:auto;margin-right:.3rem" ${st.showInactive ? "checked" : ""}>Show inactive (${inactive})</label>
+        · <button class="ghost sm" id="famOpenAll">Expand all</button> <button class="ghost sm" id="famCloseAll">Collapse all</button></p>
+      ${names.map(fam).join("")}
+      <datalist id="famList2">${st.fams.map(f => `<option value="${esc(f.name)}">`).join("")}</datalist>
+      ${st.linksMsg ? "" : `<h3>Link a Scout to an adult</h3><div class="row">
+        <label>Scout (first and last name)<input id="lkScout" list="scoutList" placeholder="First Last"></label>
+        <label>Adult<select id="lkAdult"><option value="">—</option>${st.data.adults.slice().sort((a, b) => a.name.localeCompare(b.name)).map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("")}</select></label>
+        <label>&nbsp;<button id="addLink">Add link</button></label></div>
+      <datalist id="scoutList">${youth.map(y => y.name).sort().map(n => `<option value="${esc(n)}">`).join("")}</datalist>`}</div>`;
+  }
+
+  // Activities synced from TroopWebHost (53104 events + 45935 participation). Read-only: the sync owns them.
+  function aActivities() {
+    if (st.linksMsg) return `<div class="card"><h2>Activities</h2><p class="flag">${esc(st.linksMsg)}</p></div>`;
+    const by = {};
+    (st.attendance || []).forEach(a => (by[a.activity_id] = by[a.activity_id] || []).push(a));
+    const acts = st.activities || [];
+    return `<div class="card"><h2>Activities – ${st.year}</h2>
+      <p class="mute small">From the TroopWebHost sync. Attendance lists adults and youth; youth names are committee-only. Points still come from the Import tab and the approval queue.</p>
+      ${acts.length ? `<table class="small"><thead><tr><th>Date</th><th>Activity</th><th>Type</th><th>Leaders</th><th class="n">Adults</th><th class="n">Youth</th></tr></thead><tbody>
+      ${acts.map(a => { const at = by[a.id] || [], ad = at.filter(x => x.is_adult), yo = at.filter(x => !x.is_adult);
+        return `<tr><td>${fmtDate(a.date)}</td><td><details><summary>${esc(a.name)}</summary>
+            ${at.length ? `<p class="small"><b>Adults:</b> ${esc(ad.map(x => x.person_name).sort().join(", ") || "none")}<br>
+              <b>Youth:</b> ${esc(yo.map(x => x.person_name).sort().join(", ") || "none")}</p>` : `<p class="small mute">No attendance recorded.</p>`}</details></td>
+          <td>${esc(a.type || "")}</td><td>${esc((a.leaders || []).join(", "))}</td><td class="n">${ad.length}</td><td class="n">${yo.length}</td></tr>`; }).join("")}
+      </tbody></table>` : `<p class="mute">No activities synced for ${st.year} yet.</p>`}</div>`;
   }
 
   function aSettings() {
@@ -264,7 +356,7 @@
 
   function csv() {
     const rows = st.fams.flatMap(trackerRows);
-    const head = ["Family", "Adult", "Contribution", "Date", "Band", "Points", "Running total", "Target", "Logged by", "Audit"];
+    const head = ["Family", "Adult", "Contribution", "Date", "Type", "Points", "Running total", "Target", "Logged by", "Audit"];
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const blob = new Blob([[head.join(","), ...rows.map(r => head.map(h => q(r[h])).join(","))].join("\n")], { type: "text/csv" });
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `troop420-volunteer-points-${st.year}.csv` }); a.click();
@@ -301,9 +393,23 @@
     await refresh();
   });
 
+  // Remember which families are expanded so a re-render after an edit keeps them open.
+  document.addEventListener("toggle", ev => {
+    const n = ev.target.dataset?.famrow;
+    if (n == null) return;
+    st.openFams = st.openFams || new Set();
+    ev.target.open ? st.openFams.add(n) : st.openFams.delete(n);
+  }, true);
+
   document.addEventListener("click", async ev => {
-    const t = ev.target.closest("[data-fam],[data-atab],[data-approve],[data-reject],[data-reopen],[data-del],#logout,#doImport,#doRoles,#bulkTwh,#doHouseholds,#csv,#reset,[data-prefill]");
+    const t = ev.target.closest("[data-fam],[data-atab],[data-approve],[data-reject],[data-reopen],[data-del],[data-unlink],#logout,#doImport,#doRoles,#bulkTwh,#doHouseholds,#doLinks,#addLink,#famOpenAll,#famCloseAll,#csv,#reset,[data-prefill]");
     if (!t) return;
+    if (t.id === "famOpenAll" || t.id === "famCloseAll") {
+      const on = t.id === "famOpenAll";
+      st.openFams = new Set(on ? [...document.querySelectorAll("[data-famrow]")].map(d => d.dataset.famrow) : []);
+      document.querySelectorAll("[data-famrow]").forEach(d => (d.open = on));
+      return;
+    }
     const who = () => st.me.adult_name || st.me.email;
     try {
       if (t.dataset.fam) { location.hash = `family/${encodeURIComponent(t.dataset.fam)}`; return; }
@@ -313,7 +419,24 @@
       else if (t.dataset.reject) { const n = prompt("Reason for the claimant (optional):") ?? ""; await S.review(+t.dataset.reject, "rejected", who(), n); say("Rejected."); }
       else if (t.dataset.reopen) { await S.review(+t.dataset.reopen, "pending", null); say("Reopened."); }
       else if (t.dataset.del) { if (!confirm("Delete this entry permanently?")) return; await S.deleteEntry(+t.dataset.del); say("Deleted."); }
-      else if (t.id === "logout") { await S.logout(); st.me = null; }
+      else if (t.id === "logout") { await S.logout(); st.me = null; st.linkImport = null; }
+      else if (t.id === "doLinks") {
+        const r = st.linkImport;
+        if (!confirm(`Save ${r.links.length} Scout ↔ adult links for ${st.year}? They replace this year's TroopWebHost links.`)) return;
+        await S.replaceScoutLinks(st.year, r.links);
+        st.linkImport = null; st.adminTab = "adults";
+        say(`Saved links for ${r.scouts} Scouts and ${r.adults} adults.`);
+      }
+      else if (t.id === "addLink") {
+        const scout = ($("#lkScout")?.value || "").trim().replace(/\s+/g, " "), adult = $("#lkAdult")?.value || "";
+        if (!scout || !adult) return say("Enter the Scout's name and pick an adult.", false);
+        await S.addScoutLink(st.year, scout, adult); say(`Linked ${scout} to ${adult}.`);
+      }
+      else if (t.dataset.unlink) {
+        const l = st.links[+t.dataset.unlink];
+        if (!l || !confirm(`Remove the link between ${l.scout_name} and ${l.adult_name}?`)) return;
+        await S.removeScoutLink(st.year, l.scout_name, l.adult_name); say("Link removed.");
+      }
       else if (t.id === "csv") { csv(); return; }
       else if (t.id === "reset") { if (!confirm("Reset all demo data in this browser?")) return; await S.reset(); }
       else if (t.id === "doRoles") {
@@ -376,6 +499,7 @@
     const t = ev.target, d = t.dataset;
     try {
       if (t.id === "year") { st.year = +t.value; return refresh(); }
+      if (t.id === "showInactive") { st.showInactive = t.checked; return render(); }
       if (t.id === "xls" && t.files.length) {
         let annual = null, positions = null, events = null, participation = null; const names = [], unknown = [];
         for (const f of t.files) {
@@ -385,7 +509,7 @@
           else if (k.kind === "positions") { positions = k.rows; names.push("positions"); }
           else if (k.kind === "events") { events = k.rows; names.push("event leaders"); }
           else if (k.kind === "participation") { participation = k.rows; names.push("event participation"); }
-          else if (k.kind === "involvement") st.households = T420Ingest.households(k.rows, st.data.adults);
+          else if (k.kind === "involvement") { st.households = T420Ingest.households(k.rows, st.data.adults); st.linkImport = T420Ingest.scoutLinks(k.rows, st.data.adults); }
         }
         if (!annual && !positions && !events && !participation && st.households) return render();
         if (unknown.length) say(`Not a recognised TroopWebHost export: ${unknown.join(", ")}`, false);
@@ -416,7 +540,7 @@
         await S.saveSettings(st.year, { ...st.data.settings, familyOverrides: ov });
         say(`Merged ${from} into ${to}.`);
       }
-      else if (d.famQ !== undefined) { await S.updateFamily(st.year, d.famQ, { join_quarter: t.value ? +t.value : null }); say("Saved."); }
+      else if (d.famFirst !== undefined) { await S.updateFamily(st.year, d.famFirst, { first_year: t.checked }); say("Saved."); }
       else if (d.adReg !== undefined) { await S.updateAdult(st.year, d.adReg, { registered: t.checked }); say("Saved."); }
       else if (d.adYpt !== undefined) { await S.updateAdult(st.year, d.adYpt, { ypt_current: t.value === "" ? null : t.value === "true" }); say("Saved."); }
       else if (d.adFam !== undefined) {

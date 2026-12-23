@@ -4,7 +4,7 @@
   const live = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 
   // ---------------- DEMO ----------------
-  const KEY = "t420_demo_v1";
+  const KEY = "t420_demo_v3";   // v3: 2026 points list (target 200, new roles); v2 added youth and activities
   const load = () => JSON.parse(localStorage.getItem(KEY) || "null");
   const save = db => localStorage.setItem(KEY, JSON.stringify(db));
 
@@ -22,22 +22,41 @@
         work_date: date, source: "admin", status: "approved", reviewed_by: "Demo", ...extra };
     };
     const entries = [
-      E("Hannah Rainwater", "Rainwater", "treasurer", d(1, 15)), E("Hannah Rainwater", "Rainwater", "position_training", d(2, 3)),
+      E("Hannah Rainwater", "Rainwater", "treasurer", d(1, 15)), E("Hannah Rainwater", "Rainwater", "first_aid", d(2, 3)),
       E("Sam Rainwater", "Rainwater", "board_of_review", d(3, 12)), E("Sam Rainwater", "Rainwater", "board_of_review", d(5, 14)),
       E("Grace Okafor", "Okafor", "board_of_review", d(3, 12)), E("Grace Okafor", "Okafor", "service_volunteer", d(4, 20)),
-      E("Grace Okafor", "Okafor", "grubmaster", d(6, 6)), E("Grace Okafor", "Okafor", "shopping", d(6, 1)), E("Grace Okafor", "Okafor", "shopping", d(9, 1)),
+      E("Grace Okafor", "Okafor", "grubmaster", d(6, 6)), E("Grace Okafor", "Okafor", "coh_coord", d(6, 1)), E("Grace Okafor", "Okafor", "fundraiser_shift", d(9, 1)),
       E("Erik Lindqvist", "Lindqvist", "overnight", d(2, 21)), E("Erik Lindqvist", "Lindqvist", "overnight", d(4, 11)), E("Maja Lindqvist", "Lindqvist", "overnight", d(9, 19)),
       E("Erik Lindqvist", "Lindqvist", "trailer_tow", d(4, 11)), E("Maja Lindqvist", "Lindqvist", "grubmaster", d(9, 19)),
-      E("Paolo Marchetti", "Marchetti", "scoutbook", d(1, 10)), E("Lucia Marchetti", "Marchetti", "medical_forms", d(1, 10)),
+      E("Paolo Marchetti", "Marchetti", "communications", d(1, 10)), E("Lucia Marchetti", "Marchetti", "medical_forms", d(1, 10)),
       ...[1, 2, 3, 4, 5, 6, 7].map(m => E("Lucia Marchetti", "Marchetti", "committee_meeting", d(m, 8))),
       E("Anders Halvorsen", "Halvorsen", "committee_chair", d(1, 5)), E("Ingrid Halvorsen", "Halvorsen", "summer_camp_week", d(7, 12)),
       E("Ingrid Halvorsen", "Halvorsen", "wood_badge", d(8, 30)), E("Kenji Nakamura", "Nakamura", "mb_counselling", d(5, 2)),
       E("Kenji Nakamura", "Nakamura", "overnight", d(9, 26), { status: "pending", source: "claim", reviewed_by: null, notes: "Fall campout - not in TroopWebHost" }),
       E("Sam Rainwater", "Rainwater", "driver_other", d(9, 26), { status: "pending", source: "claim", reviewed_by: null, notes: "Drove 3 Scouts to Camp Wente" })
     ];
+    // Fictional Scouts and activities, as twh_sync.py would write them (committee-only in live mode).
+    const youth = [["Alex Rainwater", "Rainwater"], ["Jo Rainwater", "Rainwater"], ["Tomi Okafor", "Okafor"], ["Nils Lindqvist", "Lindqvist"],
+      ["Freya Lindqvist", "Lindqvist"], ["Marco Marchetti", "Marchetti"], ["Leif Halvorsen", "Halvorsen"], ["Sigrid Halvorsen", "Halvorsen"],
+      ["Bjorn Halvorsen", "Halvorsen"], ["Ren Nakamura", "Nakamura"]];
+    const links = [["Alex Rainwater", "Hannah Rainwater"], ["Alex Rainwater", "Sam Rainwater"], ["Jo Rainwater", "Hannah Rainwater"],
+      ["Tomi Okafor", "Grace Okafor"], ["Nils Lindqvist", "Erik Lindqvist"], ["Nils Lindqvist", "Maja Lindqvist"], ["Freya Lindqvist", "Maja Lindqvist"],
+      ["Marco Marchetti", "Lucia Marchetti"], ["Leif Halvorsen", "Anders Halvorsen"], ["Sigrid Halvorsen", "Ingrid Halvorsen"],
+      ["Bjorn Halvorsen", "Ingrid Halvorsen"], ["Ren Nakamura", "Kenji Nakamura"]];
+    const act = (m, day, name, type, leaders) => ({ id: `${d(m, day)}|${name}`, year: y, date: d(m, day), name, type, leaders });
+    const activities = [act(4, 11, "Spring Campout", "Campout", ["Erik Lindqvist"]), act(4, 20, "Food Drive", "Community Service", ["Grace Okafor"]),
+      act(9, 19, "Fall Campout", "Campout", ["Maja Lindqvist"])];
+    const at = (a, person_name, is_adult, nights = 0, hours = 0) => ({ activity_id: activities[a].id, person_name, is_adult, nights, hours });
+    const attendance = [at(0, "Erik Lindqvist", true, 2), at(0, "Nils Lindqvist", false, 2), at(0, "Alex Rainwater", false, 2),
+      at(1, "Grace Okafor", true, 0, 3), at(1, "Tomi Okafor", false, 0, 3), at(1, "Jo Rainwater", false, 0, 2),
+      at(2, "Maja Lindqvist", true, 2), at(2, "Freya Lindqvist", false, 2), at(2, "Ren Nakamura", false, 2)];
     return {
-      families: fam.map(([name, scouts]) => ({ year: y, name, scouts, target_override: null, join_quarter: null })),
-      adults: adults.map(([name, family_name]) => ({ year: y, name, family_name, registered: true, ypt_current: true })),
+      families: fam.map(([name, scouts]) => ({ year: y, name, scouts, target_override: null, join_quarter: null, first_year: name === "Nakamura" })),
+      adults: adults.map(([name, family_name]) => ({ year: y, name, family_name, registered: true, ypt_current: true, active: true })),
+      youth: youth.map(([name, family_name]) => ({ year: y, name, family_name, active: true })),
+      scout_links: links.map(([scout_name, adult_name]) => ({ year: y, scout_name, adult_name, source: "twh" })),
+      activities, attendance, sync_runs: [{ id: 1, finished_at: new Date().toISOString(), status: "ok", by_email: "demo@local",
+        counts: { families: fam.length, adults: adults.length, youth: youth.length, activities: activities.length, attendance: attendance.length } }],
       entries, settings: { [y]: { in_lieu_rate: "", published_through: "Q3", familyOverrides: {} } }, nextId: id
     };
   }
@@ -77,7 +96,7 @@
     async updateAdult(year, name, patch) { const db = this.db(); Object.assign(db.adults.find(a => a.year === year && a.name === name), patch); save(db); },
     async reassign(year, adult, fam) {
       const db = this.db();
-      if (!db.families.some(f => f.year === year && f.name === fam)) db.families.push({ year, name: fam, scouts: 0, target_override: null, join_quarter: null });
+      if (!db.families.some(f => f.year === year && f.name === fam)) db.families.push({ year, name: fam, scouts: 0, target_override: null, join_quarter: null, first_year: false });
       db.adults.filter(a => a.year === year && a.name === adult).forEach(a => (a.family_name = fam));
       db.entries.filter(e => e.year === year && e.adult_name === adult).forEach(e => (e.family_name = fam));
       save(db);
@@ -85,7 +104,7 @@
     async mergeFamily(year, from, to) {
       const db = this.db(), src = db.families.find(f => f.year === year && f.name === from);
       let dst = db.families.find(f => f.year === year && f.name === to);
-      if (!dst) { dst = { year, name: to, scouts: 0, target_override: null, join_quarter: null }; db.families.push(dst); }
+      if (!dst) { dst = { year, name: to, scouts: 0, target_override: null, join_quarter: null, first_year: false }; db.families.push(dst); }
       dst.scouts = (dst.scouts || 0) + (src?.scouts || 0);
       db.adults.filter(a => a.year === year && a.family_name === from).forEach(a => (a.family_name = to));
       db.entries.filter(e => e.year === year && e.family_name === from).forEach(e => (e.family_name = to));
@@ -99,7 +118,7 @@
       const incoming = new Set(b.families.map(f => f.name));
       const keep = f => f.year !== y || (!incoming.has(f.name) && db.entries.some(e => e.year === y && e.family_name === f.name && e.source !== "twh"));
       db.families = db.families.filter(keep).concat(b.families.map(f => ({
-        year: y, name: f.name, scouts: f.scouts, target_override: oldF[f.name]?.target_override ?? null, join_quarter: oldF[f.name]?.join_quarter ?? null })));
+        year: y, name: f.name, scouts: f.scouts, target_override: oldF[f.name]?.target_override ?? null, join_quarter: oldF[f.name]?.join_quarter ?? null, first_year: oldF[f.name]?.first_year ?? false })));
       db.adults = db.adults.filter(a => a.year !== y).concat(b.adults.map(a => ({
         ...a, registered: oldA[a.name]?.registered ?? true, ypt_current: oldA[a.name]?.ypt_current ?? null })));
       db.entries = db.entries.filter(e => !(e.year === y && e.source === "twh" && !e.notes)).concat(b.entries.map(e => ({ ...e, id: db.nextId++ })));
@@ -109,12 +128,36 @@
       const db = this.db();
       for (const a of r.newAdults) {
         if (!db.adults.some(x => x.year === year && x.name === a.name)) db.adults.push({ ...a, ypt_current: null });
-        if (!db.families.some(f => f.year === year && f.name === a.family_name)) db.families.push({ year, name: a.family_name, scouts: 0, target_override: null, join_quarter: null });
+        if (!db.families.some(f => f.year === year && f.name === a.family_name)) db.families.push({ year, name: a.family_name, scouts: 0, target_override: null, join_quarter: null, first_year: false });
       }
       const have = new Set(db.entries.filter(e => e.year === year && e.notes).map(e => e.notes));
       const fresh = r.entries.filter(e => !have.has(e.notes));
       fresh.forEach(e => db.entries.push({ ...e, id: db.nextId++, created_at: new Date().toISOString() }));
       save(db); return fresh.length;
+    },
+    // Scout <-> adult links (youth names): committee console only, never on the public pages.
+    linksBlocked() { return null; },
+    // TroopWebHost sync data (written by troop420-tools/twh_sync.py in live mode).
+    async youth(year) { return (this.db().youth || []).filter(x => x.year === year); },
+    async activities(year) { return (this.db().activities || []).filter(x => x.year === year).sort((a, b) => b.date.localeCompare(a.date)); },
+    async attendance(year) { const ids = new Set((await this.activities(year)).map(a => a.id)); return (this.db().attendance || []).filter(x => ids.has(x.activity_id)); },
+    async lastSync() { const r = this.db().sync_runs || []; return r[r.length - 1] || null; },
+    async scoutLinks(year) { return (this.db().scout_links || []).filter(l => l.year === year); },
+    async replaceScoutLinks(year, links) {
+      const db = this.db();
+      db.scout_links = (db.scout_links || []).filter(l => !(l.year === year && l.source === "twh"))
+        .concat(links.map(l => ({ year, scout_name: l.scout_name, adult_name: l.adult_name, source: "twh" })));
+      save(db);
+    },
+    async addScoutLink(year, scout_name, adult_name) {
+      const db = this.db(); db.scout_links = db.scout_links || [];
+      if (!db.scout_links.some(l => l.year === year && l.scout_name === scout_name && l.adult_name === adult_name))
+        db.scout_links.push({ year, scout_name, adult_name, source: "admin" });
+      save(db);
+    },
+    async removeScoutLink(year, scout_name, adult_name) {
+      const db = this.db();
+      db.scout_links = (db.scout_links || []).filter(l => !(l.year === year && l.scout_name === scout_name && l.adult_name === adult_name)); save(db);
     },
     async reset() { localStorage.removeItem(KEY); }
   };
@@ -182,10 +225,14 @@
     },
     async importYear(b) {
       const y = b.year;
+      // The database refuses an admin approving their own line; the importer's own annual lines arrive pending.
+      const mine = String((await this.me())?.adult_name || "").trim().toLowerCase();
+      const entries = b.entries.map(e => mine && e.status === "approved" && String(e.adult_name).trim().toLowerCase() === mine
+        ? { ...e, status: "pending", reviewed_by: null, review_note: "Importer's own line - needs a second committee member" } : e);
       chk(await sb.from("families").upsert(b.families.map(f => ({ year: y, name: f.name, scouts: f.scouts })), { onConflict: "year,name" }));
       chk(await sb.from("adults").upsert(b.adults.map(a => ({ year: y, name: a.name, family_name: a.family_name })), { onConflict: "year,name" }));
       chk(await sb.from("entries").delete().eq("year", y).eq("source", "twh").is("notes", null));
-      if (b.entries.length) chk(await sb.from("entries").insert(b.entries));
+      if (entries.length) chk(await sb.from("entries").insert(entries));
     },
     async importRoles(year, r) {
       if (r.newAdults.length) {
@@ -196,6 +243,38 @@
       const fresh = r.entries.filter(e => !have.has(e.notes));
       if (fresh.length) chk(await sb.from("entries").insert(fresh));
       return fresh.length;
+    },
+    // Scout <-> adult links (youth names): admin-only table, unreachable in test mode by design.
+    linksBlocked() { return cfg.TEST_MODE ? "Youth, Scout links and activities need a real committee login - they are not available in test mode." : null; },
+    async scoutLinks(year) {
+      if (this.linksBlocked()) return [];
+      return chk(await sb.from("scout_links").select("*").eq("year", year));
+    },
+    // TroopWebHost sync data: admin-only tables, read here, written by twh_sync.py.
+    async youth(year) { return this.linksBlocked() ? [] : chk(await sb.from("youth").select("*").eq("year", year)); },
+    async activities(year) { return this.linksBlocked() ? [] : chk(await sb.from("activities").select("*").eq("year", year).order("date", { ascending: false })); },
+    async attendance(year) {
+      if (this.linksBlocked()) return [];
+      return chk(await sb.from("attendance").select("*, activities!inner(year)").eq("activities.year", year)).map(({ activities, ...a }) => a);
+    },
+    async lastSync() {
+      if (this.linksBlocked()) return null;
+      return chk(await sb.from("sync_runs").select("*").order("finished_at", { ascending: false }).limit(1))[0] || null;
+    },
+    async replaceScoutLinks(year, links) {
+      if (this.linksBlocked()) throw new Error(this.linksBlocked());
+      chk(await sb.from("scout_links").delete().eq("year", year).eq("source", "twh"));
+      const rows = links.map(l => ({ year, scout_name: l.scout_name, adult_name: l.adult_name, source: "twh" }));
+      // a committee-added link may already cover a pair; keep it and skip the duplicate
+      if (rows.length) chk(await sb.from("scout_links").upsert(rows, { onConflict: "year,scout_name,adult_name", ignoreDuplicates: true }));
+    },
+    async addScoutLink(year, scout_name, adult_name) {
+      if (this.linksBlocked()) throw new Error(this.linksBlocked());
+      chk(await sb.from("scout_links").upsert({ year, scout_name, adult_name, source: "admin" }, { onConflict: "year,scout_name,adult_name", ignoreDuplicates: true }));
+    },
+    async removeScoutLink(year, scout_name, adult_name) {
+      if (this.linksBlocked()) throw new Error(this.linksBlocked());
+      chk(await sb.from("scout_links").delete().eq("year", year).eq("scout_name", scout_name).eq("adult_name", adult_name));
     }
   };
 

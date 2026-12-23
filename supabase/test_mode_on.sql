@@ -2,6 +2,8 @@
 -- so the committee console works without Supabase logins or admins rows.
 -- Run AFTER schema.sql. Anyone with the site link can approve/delete while this is on.
 -- Undo with test_mode_off.sql.
+-- Never add scout_links, youth, attendance, activities or sync_runs here: they hold youth names
+-- and must stay admin-only, even in test mode.
 
 do $$ declare t text; begin
   foreach t in array array['families','adults','settings','entries'] loop

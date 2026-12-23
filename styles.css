@@ -36,3 +36,7 @@ h2{margin:.2rem 0 1rem;color:var(--navy)}h3{margin:1rem 0 .5rem}.price td:last-c
 footer{background:var(--navy);color:#dfe5e3;margin-top:2rem}footer a{color:var(--gold)}
 .foot-emblem{width:40px;height:40px;vertical-align:middle;margin-right:.5rem}
 .banner.test{background:#fde8ea;border:1px solid #f1a7ae}
+details.fam{border:1px solid var(--line);border-radius:8px;margin:.5rem 0;padding:.4rem .8rem}
+details.fam>summary{cursor:pointer;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
+details.fam[open]>summary{margin-bottom:.4rem}
+details.fam table{margin:.3rem 0 .6rem}

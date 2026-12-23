@@ -1,28 +1,26 @@
 # Troop 420 Adult Volunteer Points
 
 A public, static volunteer-points tracker for Troop 420 families, hosted on GitHub Pages. It implements the
-**Troop 420 Adult Volunteer Points System (revised proposal)**.
+**2026 points list**: the "Troop 420 Points & Routes" sheet (tabs *Roles & Events Points* and *4 Routes to 200*).
 
 | Who | Can do |
 | --- | --- |
-| Anyone (public) | See family standings and each family's tracker, the points list and the rules. Submit a claim for work they weren't credited for. |
+| Anyone (public) | See family standings and each family's tracker, the points list (with who holds each post and which are open) and the rules. Submit a claim for work they weren't credited for. |
 | Volunteer committee (admin login) | Approve or reject claims (with audit flags), add entries, import TroopWebHost, set targets, manage households, publish, export CSV. |
 
-## What it enforces (from the points document)
+## What it enforces (from the points sheet)
 
-- **Ladder:** 100 / 60 / 40 / 25 / 15 / 10 / 5. The full role points list is in `rules.js`.
+- **Points list:** every role and activity on the sheet, with its points, description, current holder and open status, lives in `rules.js` (`CATALOG`). Edit it there when the sheet changes. Roles dropped from the sheet are kept as *retired* so older lines still show, but they can't be claimed.
 - **Targets:**
-  - 100 per family per year, January to December.
-  - 60 for a single registered adult.
-  - Joining mid-year: 25 per remaining quarter.
+  - 200 per family per year, January to December.
+  - 100 for a first-year family (ticked on Committee → Families & targets).
   - Committee overrides set in confidence. Only the number is stored, never the reason.
-- **Caps:**
-  - Micro-tasks, including committee meetings: 30.
-  - Committee meetings on their own: 30.
-  - Merit badge counselling: 60.
-  - Caps are applied in date order, and the tracker shows "capped from" on any line that hit one.
+- **Adult registration** is credited automatically from the roster: 20 for one registered adult, 50 for two or more.
+- **No caps.** Every meeting, board and shift counts.
+- **Where the sheet's two tabs disagree, the roles tab wins.** For example the Fundraising Committee Chair is 100, so the "committee family" route adds up to 250. "Adult lead for a weekly Scout meeting" (10 each) comes from the routes tab.
+- **Not yet scored:** Tree Lot Assistant has no points on the sheet; it is listed but not claimable until a value is set.
 - **Audit flags in the approval queue:**
-  - points that differ from the points list, or are off the ladder;
+  - points that differ from the points list (whole multiples of a per-event rate are fine), or a retired role;
   - date outside the year, or in the future;
   - registered-adult roles claimed by an unregistered adult;
   - YPT not current;
@@ -31,7 +29,8 @@ A public, static volunteer-points tracker for Troop 420 families, hosted on GitH
   - possible duplicates;
   - Chair entries.
 - **No self-approval:** an admin cannot approve their own line. The Chair's line needs a second member. This is enforced both in the UI and by row-level security in the database.
-- **Recognition:** Commitment met (100), Silver (150), Gold (200), Platinum (300+). Below 100 the site shows progress ("50 of 100 · halfway"), not an award.
+- **Recognition:** Commitment met (200), Silver (250), Gold (300), Platinum (400+). Below the target the site shows progress ("120 of 200"), not an award.
+- **Existing lines keep the points they were approved at.** Lines approved under the old list are not re-scored.
 
 ## TroopWebHost import
 
@@ -40,8 +39,9 @@ The **Event Participation Annual Summary** export (`.XLS`) is a per-person annua
 
 - **Adult** camping nights, plus cabin nights, become overnight-adult trips: 2 nights = 1 trip = 25 points.
 - **Adult** service hours, plus conservation hours, become service credits: every 3 hours = 10 points.
-- **Scout** rows are only used to count Scouts per family surname. Youth names are never stored.
+- **Scout** rows are only used to count Scouts per family surname; the annual summary never stores youth names.
 - Households are grouped by surname. Move adults in different-surname households on the **Adults** tab; the move is remembered on re-import.
+- **Scouts and their adults.** Uploading **Adult Involvement** (report 57107) also offers to save which Scouts belong to which adults. The committee sees them on the **Adults** tab (a Scouts column per adult, and a Scout → adults table that flags parents in different households). Links can be added or removed by hand. They live in the admin-only `scout_links` table, are never published, and are not available in test mode.
 - Re-importing a year replaces only that year's TroopWebHost lines. Approved claims, targets and household moves are kept.
 
 The conversion ratios live in `config.js → twh`. They are committee policy, so adjust them there.
@@ -79,11 +79,36 @@ Everything that TroopWebHost does not record comes in through **Log missing cred
    - The public reads approved lines only, through the `public_entries` view. Claimant emails are hidden.
    - Anyone can insert, but only `pending` claims.
    - Only admins can update, delete, import, or change targets.
-   - Approving your own line is rejected by the database.
+   - Approving your own line is rejected by the database, imports included: the importer's own TroopWebHost lines arrive pending for a second member.
+   - `scout_links` (youth names) is readable and writable by admins only.
+
+**Projects set up before Scout links.** Run `supabase/test_mode_off.sql`, set `TEST_MODE: false` in `config.js`, make sure every `admins` row has `adult_name`, then run `supabase/scout_links.sql`, `supabase/twh_sync.sql` and `supabase/points_2026.sql`. The first two refuse to run while test mode is still on.
+
+## Sync from TroopWebHost
+
+`twh_sync.py` in [troop420-tools](https://github.com/sfc-gh-dfreriks/troop420-tools) keeps **families → adults → youth** and **activities** in step with TroopWebHost:
+
+```
+cd troop420-tools
+T420_ADMIN_PASSWORD=... python3 twh_sync.py --email you@example.org --dry-run   # pull, show counts, write nothing
+T420_ADMIN_PASSWORD=... python3 twh_sync.py --email you@example.org             # pull and write
+```
+
+- A browser window opens for you to log in to TroopWebHost (it has a reCAPTCHA, so this can't be unattended). The script then signs in to this site's Supabase as **you**, a committee member, so the database rules apply. No service key is used.
+- It pulls 57107 (who shares which Scouts), 46013 / 46012 (adult and Scout directories), 53104 (events) and 45935 (participation).
+- **Families:** adults who share a Scout form one family. An adult already on the roster keeps the household the committee gave them, and merges in `__familyAlias` still apply.
+- **Youth:** each Scout belongs to the family of their linked adults.
+- **Activities:** each event is stored with its attendance (adults and youth).
+- Anyone no longer in TroopWebHost is **marked inactive, never deleted**, and their points lines are kept. Inactive marking only happens when the full directory was pulled.
+- The committee sees it all on **Committee → Families, adults & youth** (a collapsible family → adults → youth tree, with a last-sync banner) and **Committee → Activities**.
+- **Points are not created by the sync.** Upload the CSVs it saves (in `troop420-tools/exports/`) on **Committee → Import TroopWebHost**, as before, to get points suggestions.
+- On the first run, check the printed counts with `--dry-run`. If a directory's name columns aren't recognised, the script stops and lists the headers it found.
 
 ## Privacy
 
 The document's design is that every family sees every family's total. On a public site, that means "everyone on the internet". Adult names and family totals are published; youth names are not. If the committee wants totals visible only to troop families, keep the repository public but put the site behind a shared link, or switch the `public_entries` read policy to `authenticated` and give families logins.
+
+Scout names are kept for one purpose: so the committee knows each family's adults and youth, and who attended which activity. They are stored only in `youth`, `scout_links` and `attendance`, which only signed-in committee members can read, and they never appear on the public pages or in the CSV export. The troop should agree to keeping them, in line with Scouting America Youth Protection guidance. To remove them: `delete from attendance; delete from scout_links; delete from youth;`.
 
 Do **not** commit TroopWebHost exports to this repository. `.gitignore` blocks `*.xls` and `*.xlsx`.
 

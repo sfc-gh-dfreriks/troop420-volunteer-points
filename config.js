@@ -9,7 +9,7 @@ window.T420_CONFIG = {
   // TEST_MODE: Supabase connected, but the Committee console opens with just a name -
   // no Supabase logins or admins rows needed. Pair with supabase/test_mode_on.sql.
   // Turn OFF (and run supabase/test_mode_off.sql) before real families use the site.
-  TEST_MODE: true,
+  TEST_MODE: false,
 
   defaultYear: 2026,
   troopName: "Troop 420",
@@ -17,9 +17,9 @@ window.T420_CONFIG = {
   // How TroopWebHost annual totals become points. The export holds per-person
   // totals, not events, so these are conversion assumptions the committee owns.
   twh: {
-    campingNightsPerTrip: 2,        // 2 camping nights = one overnight-adult trip (25)
+    campingNightsPerTrip: 2,        // 2 camping nights = one overnight-adult trip (rate from rules.js)
     includeCabinNights: true,       // cabin camping nights count toward trips
-    serviceHoursPerCredit: 3,       // every 3 service hours = one service volunteer credit (10)
+    serviceHoursPerCredit: 3,       // every 3 service hours = one service volunteer credit (rate from rules.js)
     includeConservationHours: true, // conservation hours add to service hours
     overnightRequiresRegistration: true
   },
@@ -41,7 +41,15 @@ window.T420_CONFIG = {
     "Webmaster": "communications",
     "Medical Forms Coordinator": "medical_forms",
     "Training Coordinator": "training_coord",
-    "Outdoor Activities Coordinator": "program_outdoor_chair",
+    "Outdoor Activities Coordinator": null,          // no longer on the 2026 points list
+    "Tree Lot Coordinator": "tree_lot_lead", "Tree Lot Chair": "tree_lot_lead",
+    "Plant Sale Coordinator": "plant_sale_lead",
+    "Food Drive Coordinator": "food_drive_coord",
+    "Eagle Coordinator": "eagle_coach", "Eagle Project Coordinator": "eagle_coach",
+    "Summer Camp Coordinator": "summer_camp_coord",
+    "Recharter Coordinator": "recharter_coord",
+    "Outdoor Ethics Coordinator": "outdoor_ethics",
+    "New Member Coordinator": "onboarding",
     "Quartermaster": "equipment_chair", "Equipment Coordinator": "equipment_chair",
     "Chaplain": "chaplain",
     "Merit Badge Counselor": "register_mbc",         // only if registered during the year
@@ -57,12 +65,12 @@ window.T420_CONFIG = {
   // coversNights: the event's camping nights are taken OUT of the annual-summary overnight credit,
   // because a week in the field is priced at 60, not 25 per two nights (no double counting).
   twhAttendance: [
-    { role: "high_adventure_adult", eventType: "High Adventure Trek", minNights: 4, coversNights: true },
+    { role: "summer_camp_week", eventType: "High Adventure Trek", minNights: 4, coversNights: true },   // "summer camp or high adventure week" (60)
     { role: "summer_camp_week", name: "summer camp", minNights: 4, coversNights: true },
-    { role: "wood_badge", name: "wood ?badge", coversNights: true },
-    { role: "ptc", name: "philmont training center|\\bPTC\\b", coversNights: true },
+    { role: "wood_badge_training", name: "wood ?badge", coversNights: true },    // the ticket (50) is claimed separately
     { role: "iols", name: "IOLS|outdoor leader skills", coversNights: true },
-    { role: "position_training", eventType: "Training", name: "adult training|wilderness first aid|training conference|basic leader|SYT|ILST trainer", coversNights: false },
+    { role: "wfa", name: "wilderness first aid|\\bWFA\\b", coversNights: false },
+    { role: "first_aid", name: "first aid|CPR", coversNights: false },
     // Adult service at shorter events (each row = one adult at one event)
     { role: "board_of_review", eventType: "Board of Review" },
     { role: "committee_meeting", eventType: "Committee Meeting" },          // 30/yr cap; flagged for post-holders
@@ -83,16 +91,16 @@ window.T420_CONFIG = {
     "Conservation-related Service Project": "service_lead",
     "Troop Service Day": "service_lead",
     "Fundraiser": "fundraiser_lead",
-    "Tree Lot Fundraiser": "fundraiser_shift",
+    "Tree Lot Fundraiser": "fundraiser_shift",      // the Tree Lot Lead post covers running it
     "Court of Honor": "coh_coord", "Eagle Court of Honor": "coh_coord",
-    "Merit Badge Clinic": "mb_counselling", "MB Day / Weekend": "mb_counselling",
+    "Merit Badge Clinic": "mb_clinic", "MB Day / Weekend": "mb_clinic",   // 15 per clinic
     "Recruiting Event": "recruiting_night",
     "Board of Review": "board_of_review",
     "Hike": "day_campout", "Outing / Field Trip": "day_campout", "Cycling": "day_campout",
     // Campouts / treks: no lead line - nights already earn overnight credit (no double counting).
     "Campout": null, "High Adventure Trek": null, "Training / Campout": null, "Trek Training": null,
     // Meetings, conferences, training and calendar markers: no lead points.
-    "Troop Meeting": null, "Patrol Meeting": null, "Committee Meeting": null, "SM Conference": null,
+    "Troop Meeting": "scout_meeting_lead",        // adult lead for a weekly Scout meeting (10) "Patrol Meeting": null, "Committee Meeting": null, "SM Conference": null,
     "SPL/ASPL Biweekly Meeting": null, "OA": null, "Training": null, "Holiday": null, "Other": null,
     "Trail to Eagle": null, "Advancement Deadline": null, "Medical Forms Review": null,
     "Setup / Teardown": null, "Tree recycle": null

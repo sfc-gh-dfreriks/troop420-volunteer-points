@@ -105,7 +105,7 @@ def _api(path):
 
 
 def family_standings(families, adults, entries):
-    """Run the app's own rules.js (caps, targets, recognition) so family points match the site exactly."""
+    """Run the app's own rules.js (targets, registration credit, recognition) so family points match the site exactly."""
     js = """
       global.window = {}; require(process.argv[1]);
       const { families, adults, entries } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
