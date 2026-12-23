@@ -36,11 +36,11 @@ create policy entries_claim on entries for insert to anon, authenticated
 
 drop policy if exists entries_admin_insert on entries;
 create policy entries_admin_insert on entries for insert to authenticated
-  with check (is_admin() and (status <> 'approved' or lower(trim(adult_name)) is distinct from my_adult_name()));
+  with check (is_admin());
 
 drop policy if exists entries_admin_update on entries;
 create policy entries_admin_update on entries for update to authenticated
   using (is_admin())
-  with check (is_admin() and (status <> 'approved' or lower(trim(adult_name)) is distinct from my_adult_name()));
+  with check (is_admin());
 
 select 'SCOUT LINKS READY' as status;

@@ -178,13 +178,17 @@
       const { data } = await sb.auth.getSession(); const email = data.session?.user?.email;
       if (!email) return null;
       const rows = chk(await sb.from("admins").select("*").eq("email", email));
-      return rows[0] ? { email, adult_name: rows[0].adult_name, is_chair: rows[0].is_chair } : { email, notAdmin: true };
+      if (!rows[0]) return { email, notAdmin: true };
+      // Shared committee login: everyone signs in as one account, so "who am I" is the name typed at sign-in.
+      const shared = cfg.COMMITTEE_EMAIL && email.toLowerCase() === cfg.COMMITTEE_EMAIL.toLowerCase();
+      return { email, adult_name: shared ? sessionStorage.getItem("t420_admin_name") || "" : rows[0].adult_name, is_chair: shared ? false : rows[0].is_chair, shared };
     },
     async login(email, password, adultName) {
       if (cfg.TEST_MODE) { sessionStorage.setItem("t420_test_admin", adultName || ""); return; }
-      chk(await sb.auth.signInWithPassword({ email, password }));
+      chk(await sb.auth.signInWithPassword({ email: email || cfg.COMMITTEE_EMAIL, password }));
+      sessionStorage.setItem("t420_admin_name", (adultName || "").trim());
     },
-    async logout() { sessionStorage.removeItem("t420_test_admin"); if (!cfg.TEST_MODE) await sb.auth.signOut(); },
+    async logout() { sessionStorage.removeItem("t420_test_admin"); sessionStorage.removeItem("t420_admin_name"); if (!cfg.TEST_MODE) await sb.auth.signOut(); },
     async years() { const r = chk(await sb.from("families").select("year")); return [...new Set([cfg.defaultYear, ...r.map(x => x.year)])].sort((a, b) => b - a); },
     async yearData(year, admin) {
       const [families, adults, entries, settings] = await Promise.all([
@@ -228,10 +232,7 @@
     },
     async importYear(b) {
       const y = b.year;
-      // The database refuses an admin approving their own line; the importer's own annual lines arrive pending.
-      const mine = String((await this.me())?.adult_name || "").trim().toLowerCase();
-      const entries = b.entries.map(e => mine && e.status === "approved" && String(e.adult_name).trim().toLowerCase() === mine
-        ? { ...e, status: "pending", reviewed_by: null, review_note: "Importer's own line - needs a second committee member" } : e);
+      const entries = b.entries;
       chk(await sb.from("families").upsert(b.families.map(f => ({ year: y, name: f.name, scouts: f.scouts })), { onConflict: "year,name" }));
       chk(await sb.from("adults").upsert(b.adults.map(a => ({ year: y, name: a.name, family_name: a.family_name })), { onConflict: "year,name" }));
       chk(await sb.from("entries").delete().eq("year", y).eq("source", "twh").is("notes", null));

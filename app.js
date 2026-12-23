@@ -151,22 +151,23 @@
       <h3>Recognition</h3><table><tbody>${T.slice().reverse().map(t => `<tr><td><b>${esc(t.name)}</b></td><td class="n">${t.min}${t === T[0] ? "+" : ""}</td><td class="mute">${esc(t.note)}</td></tr>`).join("")}</tbody></table>
       <h3>Where points come from</h3><p>Camping nights and service hours are imported from TroopWebHost's annual summary
         (${cfg.twh.campingNightsPerTrip} nights = one overnight-adult trip at ${T420.BY_ID.overnight.pts}; every ${cfg.twh.serviceHoursPerCredit} service hours = one ${T420.BY_ID.service_volunteer.pts}-point service credit).
-        Everything else is self-reported here and verified by the volunteer committee. The Chair spot-audits but never verifies their own line; disputes go to the committee.</p></div>`;
+        Everything else is self-reported here and verified by the volunteer committee. Disputes go to the committee.</p></div>`;
   }
 
   // ---------------- Admin ----------------
   function vLogin() {
-    const nameField = `<label>Your name (blocks approving your own lines)<input name="adult" list="adultList2"></label><datalist id="adultList2">${st.data.adults.map(a => `<option value="${esc(a.name)}">`).join("")}</datalist>`;
+    const nameField = `<label>Your name (recorded on your approvals)<input name="adult" list="adultList2"></label><datalist id="adultList2">${st.data.adults.map(a => `<option value="${esc(a.name)}">`).join("")}</datalist>`;
     if (cfg.TEST_MODE) return `<div class="card" style="max-width:460px"><h2>Committee console (test mode)</h2>
       <p class="small mute">No login while testing. Pick who you are acting as, or leave it blank. Turn <code>TEST_MODE</code> off before going live.</p>
       <form id="loginForm">${nameField}<p><button>Open console</button></p></form></div>`;
     return `<div class="card" style="max-width:460px"><h2>Committee sign-in</h2>
       ${S.mode === "demo" ? `<p class="small mute">Demo mode: passphrase is set in <code>config.js</code>. Approvals stay in this browser.</p>` : ""}
-      ${st.me?.notAdmin ? `<div class="msg err">${esc(st.me.email)} is signed in but is not on the committee admin list.</div>` : ""}
+      ${st.me?.notAdmin ? `<div class="msg err">Signed in, but this login is not on the committee admin list.</div>` : ""}
       ${st.flash && !st.flash.ok ? `<div class="msg err">${esc(st.flash.text)}</div>` : ""}
       <form id="loginForm">
-        ${S.mode === "live" ? `<label>Email<input name="email" type="email" required></label>` : `<label>Your name (blocks approving your own lines)<input name="adult" list="adultList2"></label><datalist id="adultList2">${st.data.adults.map(a => `<option value="${esc(a.name)}">`).join("")}</datalist>`}
-        <label>${S.mode === "live" ? "Password" : "Passphrase"}<input name="password" type="password" required></label><p><button>Sign in</button></p></form></div>`;
+        ${S.mode === "live" && !cfg.COMMITTEE_EMAIL ? `<label>Email<input name="email" type="email" required></label>`
+          : `<label>Your name (recorded on your approvals)<input name="adult" list="adultList2" ${S.mode === "live" ? "required" : ""}></label><datalist id="adultList2">${st.data.adults.map(a => `<option value="${esc(a.name)}">`).join("")}</datalist>`}
+        <label>${S.mode === "live" ? (cfg.COMMITTEE_EMAIL ? "Committee password" : "Password") : "Passphrase"}<input name="password" type="password" required autocomplete="current-password"></label><p><button>Sign in</button></p></form></div>`;
   }
 
   function vAdmin() {
@@ -182,23 +183,22 @@
   function aQueue() {
     const ctx = { adults: st.data.adults, entries: st.data.entries };
     const rows = st.data.entries.filter(e => e.status !== "approved" || e.source === "claim").sort((a, b) => (a.status === "pending" ? -1 : 1) - (b.status === "pending" ? -1 : 1) || String(b.created_at || "").localeCompare(String(a.created_at || "")));
-    const bulk = rows.filter(e => e.status === "pending" && e.source === "twh" && !(st.me.adult_name && st.me.adult_name === e.adult_name) && !T420.flags(e, ctx).length);
+    const bulk = rows.filter(e => e.status === "pending" && e.source === "twh" && !T420.flags(e, ctx).length);
     return `<div class="card"><h2>Claims</h2>
       ${bulk.length ? `<p><button class="ok" id="bulkTwh">Approve ${bulk.length} TroopWebHost suggestions with no flags</button>
-        <span class="small mute">Leaves flagged lines and your own lines for individual review.</span></p>` : ""}<table class="small"><thead><tr><th>Status</th><th>Adult / family</th><th>Contribution</th><th>Date</th><th class="n">Pts</th><th>Checks</th><th></th></tr></thead><tbody>
+        <span class="small mute">Leaves flagged lines for individual review.</span></p>` : ""}<table class="small"><thead><tr><th>Status</th><th>Adult / family</th><th>Contribution</th><th>Date</th><th class="n">Pts</th><th>Checks</th><th></th></tr></thead><tbody>
       ${rows.map(e => {
-        const fl = T420.flags(e, ctx), self = st.me.adult_name && st.me.adult_name === e.adult_name;
+        const fl = T420.flags(e, ctx);
         return `<tr><td><span class="pill ${e.status}">${e.status}</span></td><td><b>${esc(e.adult_name)}</b><br><span class="mute">${esc(e.family_name)}${e.submitter_email ? " · " + esc(e.submitter_email) : ""}</span></td>
           <td>${esc(e.contribution)}${e.notes && !e.notes.startsWith("twh:") ? `<br><span class="mute">${esc(e.notes)}</span>` : ""}${e.source === "twh" ? ' <span class="pill twh">TroopWebHost suggestion</span>' : ""}${e.review_note ? `<br><i>Committee: ${esc(e.review_note)}</i>` : ""}</td>
           <td>${fmtDate(e.work_date)}</td><td class="n">${e.points}</td><td>${fl.map(x => `<div class="flag">⚑ ${esc(x)}</div>`).join("") || '<span class="mute">none</span>'}</td>
-          <td>${e.status === "pending" ? (self ? `<span class="mute">Your own line – another member must sign</span>` :
-            `<button class="ok sm" data-approve="${e.id}">Approve</button> <button class="red sm" data-reject="${e.id}">Reject</button>`) :
+          <td>${e.status === "pending" ? `<button class="ok sm" data-approve="${e.id}">Approve</button> <button class="red sm" data-reject="${e.id}">Reject</button>` :
             `<button class="ghost sm" data-reopen="${e.id}">Reopen</button>`} <button class="ghost sm" data-del="${e.id}">Delete</button></td></tr>`;
       }).join("") || `<tr><td colspan="7" class="mute">No claims.</td></tr>`}</tbody></table></div>`;
   }
 
   function aAdd() {
-    return `<div class="card"><h2>Add an entry</h2><p class="mute small">For committee posts, contributions in lieu, or work logged by the Secretary. Entries for yourself are saved as pending for a second member.</p>
+    return `<div class="card"><h2>Add an entry</h2><p class="mute small">For committee posts, contributions in lieu, or work logged by the Secretary.</p>
       <form id="addForm"><div class="row">
         <label>Adult<input name="adult_name" list="adultList3" required></label><label>Family<select name="family_name">${st.fams.map(f => `<option>${esc(f.name)}</option>`).join("")}</select></label>
         <label>Date<input name="work_date" type="date" required></label></div>
@@ -403,9 +403,9 @@
         await S.login(fd.get("email"), fd.get("password"), fd.get("adult")); st.me = await S.me();
         if (st.me?.notAdmin) say("Signed in, but not on the admin list.", false);
       } else if (f.id === "addForm") {
-        const e = entryFrom(fd, true), self = st.me.adult_name && st.me.adult_name === e.adult_name;
-        await S.addEntry({ ...e, source: "admin", status: self ? "pending" : "approved", reviewed_by: self ? null : (st.me.adult_name || st.me.email), reviewed_at: self ? null : new Date().toISOString() });
-        say(self ? "Saved as pending – a second committee member must sign your own line." : "Entry added.");
+        const e = entryFrom(fd, true);
+        await S.addEntry({ ...e, source: "admin", status: "approved", reviewed_by: st.me.adult_name || st.me.email, reviewed_at: new Date().toISOString() });
+        say("Entry added.");
       } else if (f.id === "setForm") {
         await S.saveSettings(st.year, { ...st.data.settings, in_lieu_rate: fd.get("in_lieu_rate"), published_through: fd.get("published_through") }); say("Settings saved.");
       }
@@ -500,7 +500,7 @@
       }
       else if (t.id === "bulkTwh") {
         const ctx = { adults: st.data.adults, entries: st.data.entries };
-        const ids = st.data.entries.filter(e => e.status === "pending" && e.source === "twh" && !(st.me.adult_name && st.me.adult_name === e.adult_name) && !T420.flags(e, ctx).length).map(e => e.id);
+        const ids = st.data.entries.filter(e => e.status === "pending" && e.source === "twh" && !T420.flags(e, ctx).length).map(e => e.id);
         if (!confirm(`Approve ${ids.length} TroopWebHost suggestions?`)) return;
         await S.reviewMany(ids, "approved", who());
         say(`Approved ${ids.length} suggestions.`);

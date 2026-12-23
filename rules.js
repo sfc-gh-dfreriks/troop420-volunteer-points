@@ -7,7 +7,7 @@
   const R = (id, group, name, pts, kind, extra = {}) => ({ id, group, name, pts, kind, ...extra });
   const CATALOG = [
     R("committee_chair", "Executive roles", "Committee Chair", 200, "post", { chair: true, holder: "Judy C.", covers: ["committee_meeting"],
-      desc: "Leads the troop committee and keeps the troop within Scouting America policy, safety guidelines and the charter agreement. Recruits and approves adult leaders, runs the monthly committee meeting, owns the annual plan, and signs off the volunteer points register (a second member verifies the Chair's own entry)." }),
+      desc: "Leads the troop committee and keeps the troop within Scouting America policy, safety guidelines and the charter agreement. Recruits and approves adult leaders, runs the monthly committee meeting, owns the annual plan, and signs off the volunteer points register." }),
     R("scoutmaster", "Executive roles", "Scoutmaster", 200, "post", { reg: true, holder: "Melissa G.", note: "Christy from 1/30",
       desc: "Runs the program with the youth leaders: mentors the Senior Patrol Leader and Patrol Leaders, holds Scoutmaster Conferences, and keeps meetings and outings safe and the program strong." }),
 
@@ -206,7 +206,6 @@
     if (theirs.some(e => e.role_id === entry.role_id && e.work_date === entry.work_date && BY_ID[e.role_id]?.kind === "each"
         && String(e.contribution || "").toLowerCase() === String(entry.contribution || "").toLowerCase()))
       out.push("Possible duplicate (same role, date and event)");
-    if (theirs.some(e => e.role_id === "committee_chair")) out.push("Committee Chair's entry - a second committee member must sign");
     return out;
   }
 

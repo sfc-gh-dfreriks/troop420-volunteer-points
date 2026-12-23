@@ -114,16 +114,15 @@ create policy entries_claim on entries for insert to anon, authenticated
   with check (status = 'pending' and source = 'claim' and reviewed_by is null and reviewed_at is null
               and review_note is null and (notes is null or notes not like 'twh:%'));
 
--- Admins add/import entries, but may never approve a line for themselves - imports included
--- (the importer's own TroopWebHost lines arrive pending for a second committee member).
+-- Admins add, import and approve entries, their own lines included (a small, trusted committee).
 drop policy if exists entries_admin_insert on entries;
 create policy entries_admin_insert on entries for insert to authenticated
-  with check (is_admin() and (status <> 'approved' or lower(trim(adult_name)) is distinct from my_adult_name()));
+  with check (is_admin());
 
 drop policy if exists entries_admin_update on entries;
 create policy entries_admin_update on entries for update to authenticated
   using (is_admin())
-  with check (is_admin() and (status <> 'approved' or lower(trim(adult_name)) is distinct from my_adult_name()));
+  with check (is_admin());
 
 drop policy if exists entries_admin_delete on entries;
 create policy entries_admin_delete on entries for delete to authenticated using (is_admin());

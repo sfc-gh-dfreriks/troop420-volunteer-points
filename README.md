@@ -27,8 +27,7 @@ A public, static volunteer-points tracker for Troop 420 families, hosted on GitH
   - post already claimed;
   - work that falls inside a post the adult holds (no double counting);
   - possible duplicates;
-  - Chair entries.
-- **No self-approval:** an admin cannot approve their own line. The Chair's line needs a second member. This is enforced both in the UI and by row-level security in the database.
+- **Committee access:** one shared committee password (Supabase login `COMMITTEE_EMAIL` in `config.js`; the password is set only in Supabase). The committee is small and trusted, so members can approve their own lines; the name typed at sign-in is recorded on each approval.
 - **Recognition:** Commitment met (200), Silver (250), Gold (300), Platinum (400+). Below the target the site shows progress ("120 of 200"), not an award.
 - **Existing lines keep the points they were approved at.** Lines approved under the old list are not re-scored.
 
@@ -79,7 +78,6 @@ Everything that TroopWebHost does not record comes in through **Log missing cred
    - The public reads approved lines only, through the `public_entries` view. Claimant emails are hidden.
    - Anyone can insert, but only `pending` claims.
    - Only admins can update, delete, import, or change targets.
-   - Approving your own line is rejected by the database, imports included: the importer's own TroopWebHost lines arrive pending for a second member.
    - `scout_links` (youth names) is readable and writable by admins only.
 
 **Projects set up before Scout links.** Run `supabase/test_mode_off.sql`, set `TEST_MODE: false` in `config.js`, make sure every `admins` row has `adult_name`, then run `supabase/scout_links.sql`, `supabase/twh_sync.sql` and `supabase/points_2026.sql`. The first two refuse to run while test mode is still on.

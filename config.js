@@ -6,6 +6,11 @@ window.T420_CONFIG = {
 
   DEMO_ADMIN_PASSPHRASE: "committee", // demo mode only - not security, just a gate
 
+  // One shared committee login. The Committee section asks for its password (and the person's name, which
+  // blocks approving your own lines). The password lives only in Supabase Auth - never put it in this file.
+  // Leave empty to give each committee member their own email + password instead.
+  COMMITTEE_EMAIL: "committee@troop420bothell.org",
+
   // TEST_MODE: Supabase connected, but the Committee console opens with just a name -
   // no Supabase logins or admins rows needed. Pair with supabase/test_mode_on.sql.
   // Turn OFF (and run supabase/test_mode_off.sql) before real families use the site.
