@@ -166,7 +166,8 @@
       <form id="loginForm">
         ${S.mode === "live" && !cfg.COMMITTEE_EMAIL ? `<label>Email<input name="email" type="email" required></label>`
           : `<label>Your name (recorded on your approvals)<input name="adult" list="adultList2" ${S.mode === "live" ? "required" : ""}></label><datalist id="adultList2">${st.data.adults.map(a => `<option value="${esc(a.name)}">`).join("")}</datalist>`}
-        <label>${S.mode === "live" ? (cfg.COMMITTEE_EMAIL ? "Committee password" : "Password") : "Passphrase"}<input name="password" type="password" required autocomplete="current-password"></label><p><button>Sign in</button></p></form></div>`;
+        <label>${S.mode === "live" ? (cfg.COMMITTEE_EMAIL ? "Committee password" : "Password") : "Passphrase"}<input name="password" type="password" required autocomplete="current-password"></label><p><button>Sign in</button></p></form>
+      <p class="small mute">New to the committee pages? <a href="docs/Admin_User_Guide.pdf?v=1" target="_blank" rel="noopener">Open the user guide</a> (PDF).</p></div>`;
   }
 
   function vAdmin() {
@@ -174,7 +175,8 @@
     const tabs = [["queue", "Approval queue"], ["add", "Add entry"], ["import", "Import TroopWebHost"], ["families", "Families & targets"], ["adults", "Families, adults & youth"], ["activities", "Activities"], ["settings", "Settings & export"]];
     const pending = st.data.entries.filter(e => e.status === "pending").length;
     return `<div class="tabs2">${tabs.map(([k, l]) => `<button data-atab="${k}" class="${st.adminTab === k ? "on" : ""}">${l}${k === "queue" && pending ? ` (${pending})` : ""}</button>`).join("")}
-      <span style="margin-left:auto" class="small mute">Signed in as ${esc(st.me.adult_name || st.me.email)} <button class="ghost sm" id="logout">Sign out</button></span></div>
+      <span style="margin-left:auto" class="small mute"><a class="btn-guide" href="docs/Admin_User_Guide.pdf?v=1" target="_blank" rel="noopener">User guide</a>
+        Signed in as ${esc(st.me.adult_name || st.me.email)} <button class="ghost sm" id="logout">Sign out</button></span></div>
       ${st.flash ? `<div class="msg ${st.flash.ok ? "ok" : "err"}">${esc(st.flash.text)}</div>` : ""}
       ${({ queue: aQueue, add: aAdd, import: aImport, families: aFamilies, adults: aAdults, activities: aActivities, settings: aSettings })[st.adminTab]()}`;
   }

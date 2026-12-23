@@ -40,3 +40,4 @@ details.fam{border:1px solid var(--line);border-radius:8px;margin:.5rem 0;paddin
 details.fam>summary{cursor:pointer;display:flex;gap:.8rem;align-items:baseline;flex-wrap:wrap}
 details.fam[open]>summary{margin-bottom:.4rem}
 details.fam table{margin:.3rem 0 .6rem}
+.btn-guide{display:inline-block;margin-right:.6rem;padding:.2rem .6rem;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--navy);font-weight:700;text-decoration:none}.btn-guide:hover{background:#eef2f8}
