@@ -58,12 +58,13 @@ create table if not exists youth (
 create table if not exists activities (
   id text primary key,                 -- '<date>|<event name>', stable across syncs
   year int not null, date date not null, name text not null, type text,
-  leaders text[] default '{}', last_seen timestamptz
+  leaders text[] default '{}', location text, end_date date, shifts int default 1, last_seen timestamptz
 );
 create index if not exists activities_year on activities(year, date);
 create table if not exists attendance (
   activity_id text not null references activities(id) on delete cascade,
   person_name text not null, is_adult boolean not null, nights numeric, hours numeric,
+  roles text[] default '{}', status text not null default 'attended' check (status in ('attended','planned')),
   primary key (activity_id, person_name)
 );
 create table if not exists sync_runs (

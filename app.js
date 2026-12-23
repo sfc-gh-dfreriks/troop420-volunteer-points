@@ -281,6 +281,12 @@
     const ls = st.lastSync;
     const yptSel = a => `<select data-ad-ypt="${esc(a.name)}">${[["", "unknown"], ["true", "yes"], ["false", "no"]].map(([v, l]) => `<option value="${v}" ${String(a.ypt_current ?? "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
     const off = p => p.active === false ? ` <span class="pill rejected">inactive</span>` : "";
+    // This year's participation from the TroopWebHost sync: attended, led (adult in charge / event lead), drove, signed up.
+    const part = {};
+    (st.attendance || []).forEach(a => { const p = part[a.person_name] = part[a.person_name] || { attended: 0, led: 0, drove: 0, planned: 0 };
+      a.status === "planned" ? p.planned++ : p.attended++; if ((a.roles || []).includes("leader")) p.led++; if ((a.roles || []).includes("driver")) p.drove++; });
+    const partOf = n => { const p = part[n]; if (!p) return `<span class="mute">–</span>`;
+      return [p.attended && `${p.attended} attended`, p.led && `<b>${p.led} led</b>`, p.drove && `${p.drove} drove`, p.planned && `${p.planned} signed up`].filter(Boolean).join(" · "); };
     const fam = name => {
       const ad = st.data.adults.filter(a => a.family_name === name && show(a)).sort((a, b) => a.name.localeCompare(b.name));
       const yo = youth.filter(y => y.family_name === name && show(y)).sort((a, b) => a.name.localeCompare(b.name));
@@ -289,11 +295,11 @@
       return `<details class="fam" data-famrow="${esc(name)}" ${open.has(name) ? "open" : ""}><summary><b>${esc(name)}</b>
           <span class="small mute">${ad.length} adult${ad.length === 1 ? "" : "s"} · ${yo.length} youth${f ? ` · ${f.total} of ${f.target} pts` : ""}</span>
           ${split ? `<span class="flag">⚑ a Scout's adults are in different households</span>` : ""}</summary>
-        <table class="small"><thead><tr><th>Adult</th><th>Household</th><th>Registered</th><th>YPT current</th><th>Youth</th></tr></thead><tbody>
+        <table class="small"><thead><tr><th>Adult</th><th>Household</th><th>Registered</th><th>YPT current</th><th>Youth</th><th>${st.year} activity</th></tr></thead><tbody>
         ${ad.map(a => `<tr><td>${esc(a.name)}${off(a)}</td>
           <td><input list="famList2" data-ad-fam="${esc(a.name)}" value="${esc(a.family_name)}" style="width:170px"></td>
           <td><input type="checkbox" data-ad-reg="${esc(a.name)}" ${a.registered !== false ? "checked" : ""}></td><td>${yptSel(a)}</td>
-          <td>${esc((scoutsOf[a.name] || []).sort().join(", "))}</td></tr>`).join("") || `<tr><td colspan="5" class="mute">No adults on the roster.</td></tr>`}
+          <td>${esc((scoutsOf[a.name] || []).sort().join(", "))}</td><td class="small">${partOf(a.name)}</td></tr>`).join("") || `<tr><td colspan="6" class="mute">No adults on the roster.</td></tr>`}
         </tbody></table>
         ${blocked ? "" : `<table class="small"><thead><tr><th>Youth</th><th>Adults</th></tr></thead><tbody>
         ${yo.map(y => `<tr><td>${esc(y.name)}${off(y)}${y.unsynced && !local ? ` <span class="mute">(not in last sync)</span>` : ""}</td>
@@ -322,20 +328,26 @@
       <datalist id="scoutList">${youth.map(y => y.name).sort().map(n => `<option value="${esc(n)}">`).join("")}</datalist>`}</div>`;
   }
 
-  // Activities synced from TroopWebHost (53104 events + 45935 participation). Read-only: the sync owns them.
+  // Activities synced from TroopWebHost (53104 events, 45935 participation, 59976 sign-ups, 62731 drivers). Read-only.
   function aActivities() {
     if (st.linksMsg) return `<div class="card"><h2>Activities</h2><p class="flag">${esc(st.linksMsg)}</p></div>`;
     const by = {};
     (st.attendance || []).forEach(a => (by[a.activity_id] = by[a.activity_id] || []).push(a));
-    const acts = st.activities || [];
+    const types = [...new Set((st.activities || []).map(a => a.type).filter(Boolean))].sort();
+    const acts = (st.activities || []).filter(a => !st.actType || a.type === st.actType);
+    const names = (xs, role) => esc(xs.filter(x => !role || (x.roles || []).includes(role)).map(x => x.person_name).sort().join(", ") || "none");
     return `<div class="card"><h2>Activities – ${st.year}</h2>
-      <p class="mute small">From the TroopWebHost sync. Attendance lists adults and youth; youth names are committee-only. Points still come from the Import tab and the approval queue.</p>
-      ${acts.length ? `<table class="small"><thead><tr><th>Date</th><th>Activity</th><th>Type</th><th>Leaders</th><th class="n">Adults</th><th class="n">Youth</th></tr></thead><tbody>
-      ${acts.map(a => { const at = by[a.id] || [], ad = at.filter(x => x.is_adult), yo = at.filter(x => !x.is_adult);
-        return `<tr><td>${fmtDate(a.date)}</td><td><details><summary>${esc(a.name)}</summary>
-            ${at.length ? `<p class="small"><b>Adults:</b> ${esc(ad.map(x => x.person_name).sort().join(", ") || "none")}<br>
-              <b>Youth:</b> ${esc(yo.map(x => x.person_name).sort().join(", ") || "none")}</p>` : `<p class="small mute">No attendance recorded.</p>`}</details></td>
-          <td>${esc(a.type || "")}</td><td>${esc((a.leaders || []).join(", "))}</td><td class="n">${ad.length}</td><td class="n">${yo.length}</td></tr>`; }).join("")}
+      <p class="mute small">From the TroopWebHost sync: events, who led them (adults in charge), drivers, attendance and sign-ups. Youth names are committee-only.
+        Points still come from the Import tab and the approval queue.</p>
+      <p class="small"><label style="display:inline">Type <select id="actType" style="width:auto">${["", ...types].map(t => `<option ${st.actType === t ? "selected" : ""} value="${esc(t)}">${esc(t || "All types")}</option>`).join("")}</select></label>
+        · ${acts.length} activities</p>
+      ${acts.length ? `<table class="small"><thead><tr><th>Date</th><th>Activity</th><th>Type</th><th>Led by</th><th class="n">Adults</th><th class="n">Youth</th><th class="n">Drivers</th><th class="n">Signed up</th></tr></thead><tbody>
+      ${acts.map(a => { const at = by[a.id] || [], done = at.filter(x => x.status !== "planned"), ad = done.filter(x => x.is_adult), yo = done.filter(x => !x.is_adult),
+          drv = at.filter(x => (x.roles || []).includes("driver")), plan = at.filter(x => x.status === "planned");
+        return `<tr><td>${fmtDate(a.date)}${a.end_date && a.end_date !== a.date ? ` – ${fmtDate(a.end_date)}` : ""}</td><td><details><summary>${esc(a.name)}${a.shifts > 1 ? ` <span class="mute">(${a.shifts} shifts)</span>` : ""}</summary>
+            <p class="small">${a.location ? `<b>Where:</b> ${esc(a.location)}<br>` : ""}<b>Led by:</b> ${esc((a.leaders || []).join(", ") || "none listed")}<br>
+              <b>Adults:</b> ${names(ad)}<br><b>Drivers:</b> ${names(drv)}<br><b>Youth:</b> ${names(yo)}${plan.length ? `<br><b>Signed up:</b> ${names(plan)}` : ""}</p></details></td>
+          <td>${esc(a.type || "")}</td><td>${esc((a.leaders || []).join(", "))}</td><td class="n">${ad.length}</td><td class="n">${yo.length}</td><td class="n">${drv.length}</td><td class="n">${plan.length || ""}</td></tr>`; }).join("")}
       </tbody></table>` : `<p class="mute">No activities synced for ${st.year} yet.</p>`}</div>`;
   }
 
@@ -509,6 +521,7 @@
     try {
       if (t.id === "year") { st.year = +t.value; return refresh(); }
       if (t.id === "showInactive") { st.showInactive = t.checked; return render(); }
+      if (t.id === "actType") { st.actType = t.value; return render(); }
       if (t.id === "youthXls" && t.files.length) {
         const k = T420Ingest.sniff(await t.files[0].arrayBuffer());
         if (k?.kind !== "involvement") { say("That isn't the Adult Involvement (57107) export.", false); return render(); }

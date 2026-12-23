@@ -95,10 +95,10 @@ T420_ADMIN_PASSWORD=... python3 twh_sync.py --email you@example.org             
 ```
 
 - A browser window opens for you to log in to TroopWebHost (it has a reCAPTCHA, so this can't be unattended). The script then signs in to this site's Supabase as **you**, a committee member, so the database rules apply. No service key is used.
-- It pulls 57107 (who shares which Scouts), 46013 / 46012 (adult and Scout directories), 53104 (events) and 45935 (participation).
+- It pulls 57107 (who shares which Scouts), 46013 / 46012 (adult and Scout directories), 53104 (the whole calendar, including tree lot shifts and event leaders), 45935 (participation and drivers), 59976 (future sign-ups) and 62731 (drivers who didn't stay). Money columns (charges, balances, budgets) and medical / SYT compliance are never read.
 - **Families:** adults who share a Scout form one family. An adult already on the roster keeps the household the committee gave them, and merges in `__familyAlias` still apply.
 - **Youth:** each Scout belongs to the family of their linked adults.
-- **Activities:** each event is stored with its attendance (adults and youth).
+- **Activities and participation:** each event is stored with who led it (adult in charge / event lead), who drove, who attended and who has signed up. Each adult's line in the family tree shows their activity for the year (attended · led · drove · signed up), and Committee → Activities lists every event, filterable by type.
 - Anyone no longer in TroopWebHost is **marked inactive, never deleted**, and their points lines are kept. Inactive marking only happens when the full directory was pulled.
 - The committee sees it all on **Committee → Families, adults & youth** (a collapsible family → adults → youth tree, with a last-sync banner) and **Committee → Activities**.
 - **In test mode** the youth tables can't be read (they would be open to anyone with the link). Instead, upload **Adult Involvement (57107)** on the Families, adults & youth tab: youth are filled in for that browser session only, never saved, and cleared on reload.

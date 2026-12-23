@@ -50,6 +50,9 @@
     const attendance = [at(0, "Erik Lindqvist", true, 2), at(0, "Nils Lindqvist", false, 2), at(0, "Alex Rainwater", false, 2),
       at(1, "Grace Okafor", true, 0, 3), at(1, "Tomi Okafor", false, 0, 3), at(1, "Jo Rainwater", false, 0, 2),
       at(2, "Maja Lindqvist", true, 2), at(2, "Freya Lindqvist", false, 2), at(2, "Ren Nakamura", false, 2)];
+    // Roles as twh_sync.py writes them: event leaders are adults in charge; one driver; one future sign-up.
+    attendance.forEach(x => { x.status = "attended"; x.roles = activities.find(a => a.id === x.activity_id).leaders.includes(x.person_name) ? ["leader"] : []; });
+    attendance.push({ ...at(0, "Hannah Rainwater", true), status: "attended", roles: ["driver"] });
     return {
       families: fam.map(([name, scouts]) => ({ year: y, name, scouts, target_override: null, join_quarter: null, first_year: name === "Nakamura" })),
       adults: adults.map(([name, family_name]) => ({ year: y, name, family_name, registered: true, ypt_current: true, active: true })),

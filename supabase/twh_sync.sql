@@ -22,7 +22,7 @@ create table if not exists youth (
 create table if not exists activities (
   id text primary key,                 -- '<date>|<event name>' from TroopWebHost, stable across syncs
   year int not null, date date not null, name text not null, type text,
-  leaders text[] default '{}', last_seen timestamptz
+  leaders text[] default '{}', location text, end_date date, shifts int default 1, last_seen timestamptz
 );
 create index if not exists activities_year on activities(year, date);
 
@@ -30,6 +30,8 @@ create table if not exists attendance (
   activity_id text not null references activities(id) on delete cascade,
   person_name text not null, is_adult boolean not null,
   nights numeric, hours numeric,
+  roles text[] default '{}',                 -- 'leader' (adult in charge / event lead), 'driver'
+  status text not null default 'attended' check (status in ('attended','planned')),   -- planned = signed up, not yet held
   primary key (activity_id, person_name)
 );
 
@@ -46,5 +48,12 @@ do $$ declare t text; begin
     execute format('create policy %1$s_admin on %1$s for all to authenticated using (is_admin()) with check (is_admin())', t);
     execute format('revoke all on %1$s from anon', t);
   end loop; end $$;
+
+-- Projects that ran an earlier version of this file:
+alter table activities add column if not exists location text;
+alter table activities add column if not exists end_date date;
+alter table activities add column if not exists shifts int default 1;
+alter table attendance add column if not exists roles text[] default '{}';
+alter table attendance add column if not exists status text not null default 'attended';
 
 select 'TWH SYNC READY' as status;
