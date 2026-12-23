@@ -17,6 +17,9 @@
         [st.links, st.youth, st.activities, st.attendance, st.lastSync] = await Promise.all(
           [S.scoutLinks(st.year), S.youth(st.year), S.activities(st.year), S.attendance(st.year), S.lastSync()]);
       } catch (e) { st.linksMsg = `Scout and activity data unavailable: ${e.message}`; }
+      // Test mode: youth can't come from the database, but an uploaded 57107 file can fill the view
+      // for this browser session only (st.sessionLinks lives in memory; never saved).
+      if (st.linksMsg && st.sessionLinks) st.links = st.sessionLinks;
     }
     const { families, adults, entries } = st.data;
     st.fams = families.map(f => T420.familySummary(
@@ -260,6 +263,7 @@
 
   // FAMILY -> ADULTS -> YOUTH. Youth come from the TroopWebHost sync (twh_sync.py) and the Scout <-> adult links.
   function aAdults() {
+    const local = !!(st.linksMsg && st.sessionLinks), blocked = !!st.linksMsg && !local;
     const links = st.links || [], famOf = Object.fromEntries(st.data.adults.map(a => [a.name, a.family_name]));
     const linksOf = {}, scoutsOf = {};
     links.forEach((l, i) => { (linksOf[l.scout_name] = linksOf[l.scout_name] || []).push({ ...l, i }); (scoutsOf[l.adult_name] = scoutsOf[l.adult_name] || []).push(l.scout_name); });
@@ -291,15 +295,19 @@
           <td><input type="checkbox" data-ad-reg="${esc(a.name)}" ${a.registered !== false ? "checked" : ""}></td><td>${yptSel(a)}</td>
           <td>${esc((scoutsOf[a.name] || []).sort().join(", "))}</td></tr>`).join("") || `<tr><td colspan="5" class="mute">No adults on the roster.</td></tr>`}
         </tbody></table>
-        ${st.linksMsg ? "" : `<table class="small"><thead><tr><th>Youth</th><th>Adults</th></tr></thead><tbody>
-        ${yo.map(y => `<tr><td>${esc(y.name)}${off(y)}${y.unsynced ? ` <span class="mute">(not in last sync)</span>` : ""}</td>
-          <td>${(linksOf[y.name] || []).map(l => `${esc(l.adult_name)}${famOf[l.adult_name] && famOf[l.adult_name] !== name ? ` <span class="flag">(${esc(famOf[l.adult_name])})</span>` : ""}${l.source === "admin" ? ` <span class="mute">(committee)</span>` : ""} <button class="ghost sm" data-unlink="${l.i}" title="Remove link">×</button>`).join("<br>") || `<span class="flag">⚑ no adult linked</span>`}</td></tr>`).join("") || `<tr><td colspan="2" class="mute">No youth.</td></tr>`}
+        ${blocked ? "" : `<table class="small"><thead><tr><th>Youth</th><th>Adults</th></tr></thead><tbody>
+        ${yo.map(y => `<tr><td>${esc(y.name)}${off(y)}${y.unsynced && !local ? ` <span class="mute">(not in last sync)</span>` : ""}</td>
+          <td>${(linksOf[y.name] || []).map(l => `${esc(l.adult_name)}${famOf[l.adult_name] && famOf[l.adult_name] !== name ? ` <span class="flag">(${esc(famOf[l.adult_name])})</span>` : ""}${l.source === "admin" ? ` <span class="mute">(committee)</span>` : ""}${local ? "" : ` <button class="ghost sm" data-unlink="${l.i}" title="Remove link">×</button>`}`).join("<br>") || `<span class="flag">⚑ no adult linked</span>`}</td></tr>`).join("") || `<tr><td colspan="2" class="mute">No youth.</td></tr>`}
         </tbody></table>`}</details>`;
     };
     return `<div class="card"><h2>Families, adults & youth</h2>
       <p class="mute small">Family → adults → youth. Registration and YPT drive the claim checks; changing an adult's household moves their lines and is remembered on re-import.
         Youth names are committee-only and never published.</p>
-      ${st.linksMsg ? `<p class="flag">${esc(st.linksMsg)}</p>`
+      ${blocked ? `<p class="flag">${esc(st.linksMsg)}</p>
+          <p class="small">To see each family's youth now, upload TroopWebHost <b>Adult Involvement</b> (57107). It is read in this browser only and
+          never saved - reloading the page clears it. <input type="file" id="youthXls" accept=".xls,.xlsx,.csv" style="width:auto"></p>`
+        : local ? `<p class="msg ok small">Youth from the uploaded Adult Involvement file - <b>this browser session only, not saved</b>. Reload to clear.
+          <button class="ghost sm" id="clearYouth">Clear now</button></p>`
         : `<p class="small">${ls ? `Last synced from TroopWebHost ${esc(new Date(ls.finished_at).toLocaleString())}${ls.by_email ? ` by ${esc(ls.by_email)}` : ""}
             (${esc(Object.entries(ls.counts || {}).filter(([k]) => ["families", "adults", "youth", "activities"].includes(k)).map(([k, v]) => `${v} ${k}`).join(", "))}).`
             : `Not synced from TroopWebHost yet: run <code>python3 twh_sync.py</code> in troop420-tools.`}</p>`}
@@ -402,7 +410,7 @@
   }, true);
 
   document.addEventListener("click", async ev => {
-    const t = ev.target.closest("[data-fam],[data-atab],[data-approve],[data-reject],[data-reopen],[data-del],[data-unlink],#logout,#doImport,#doRoles,#bulkTwh,#doHouseholds,#doLinks,#addLink,#famOpenAll,#famCloseAll,#csv,#reset,[data-prefill]");
+    const t = ev.target.closest("[data-fam],[data-atab],[data-approve],[data-reject],[data-reopen],[data-del],[data-unlink],#logout,#doImport,#doRoles,#bulkTwh,#doHouseholds,#doLinks,#addLink,#famOpenAll,#famCloseAll,#clearYouth,#csv,#reset,[data-prefill]");
     if (!t) return;
     if (t.id === "famOpenAll" || t.id === "famCloseAll") {
       const on = t.id === "famOpenAll";
@@ -419,7 +427,8 @@
       else if (t.dataset.reject) { const n = prompt("Reason for the claimant (optional):") ?? ""; await S.review(+t.dataset.reject, "rejected", who(), n); say("Rejected."); }
       else if (t.dataset.reopen) { await S.review(+t.dataset.reopen, "pending", null); say("Reopened."); }
       else if (t.dataset.del) { if (!confirm("Delete this entry permanently?")) return; await S.deleteEntry(+t.dataset.del); say("Deleted."); }
-      else if (t.id === "logout") { await S.logout(); st.me = null; st.linkImport = null; }
+      else if (t.id === "logout") { await S.logout(); st.me = null; st.linkImport = null; st.sessionLinks = null; }
+      else if (t.id === "clearYouth") { st.sessionLinks = null; }
       else if (t.id === "doLinks") {
         const r = st.linkImport;
         if (!confirm(`Save ${r.links.length} Scout ↔ adult links for ${st.year}? They replace this year's TroopWebHost links.`)) return;
@@ -500,6 +509,14 @@
     try {
       if (t.id === "year") { st.year = +t.value; return refresh(); }
       if (t.id === "showInactive") { st.showInactive = t.checked; return render(); }
+      if (t.id === "youthXls" && t.files.length) {
+        const k = T420Ingest.sniff(await t.files[0].arrayBuffer());
+        if (k?.kind !== "involvement") { say("That isn't the Adult Involvement (57107) export.", false); return render(); }
+        const r = T420Ingest.scoutLinks(k.rows, st.data.adults);
+        st.sessionLinks = r.links.map(l => ({ year: st.year, ...l, source: "twh" }));
+        say(`Showing ${r.scouts} youth for ${r.adults} adults - this session only, not saved.${r.unmatched.length ? ` ${r.unmatched.length} adults weren't on the roster.` : ""}`);
+        return refresh();
+      }
       if (t.id === "xls" && t.files.length) {
         let annual = null, positions = null, events = null, participation = null; const names = [], unknown = [];
         for (const f of t.files) {

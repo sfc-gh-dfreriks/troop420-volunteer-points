@@ -101,6 +101,7 @@ T420_ADMIN_PASSWORD=... python3 twh_sync.py --email you@example.org             
 - **Activities:** each event is stored with its attendance (adults and youth).
 - Anyone no longer in TroopWebHost is **marked inactive, never deleted**, and their points lines are kept. Inactive marking only happens when the full directory was pulled.
 - The committee sees it all on **Committee → Families, adults & youth** (a collapsible family → adults → youth tree, with a last-sync banner) and **Committee → Activities**.
+- **In test mode** the youth tables can't be read (they would be open to anyone with the link). Instead, upload **Adult Involvement (57107)** on the Families, adults & youth tab: youth are filled in for that browser session only, never saved, and cleared on reload.
 - **Points are not created by the sync.** Upload the CSVs it saves (in `troop420-tools/exports/`) on **Committee → Import TroopWebHost**, as before, to get points suggestions.
 - On the first run, check the printed counts with `--dry-run`. If a directory's name columns aren't recognised, the script stops and lists the headers it found.
 
