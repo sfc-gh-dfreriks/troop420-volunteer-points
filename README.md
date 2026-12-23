@@ -111,6 +111,10 @@ Scout names are kept for one purpose: so the committee knows each family's adult
 
 Do **not** commit TroopWebHost exports to this repository. `.gitignore` blocks `*.xls` and `*.xlsx`.
 
+## Releasing
+
+Before committing a change, run `tools/bump_version.sh`. It stamps the script and style links in `index.html` with a new version, so visitors get the new files straight away instead of a copy GitHub Pages lets browsers cache for 10 minutes.
+
 ## Run locally
 
 ```
