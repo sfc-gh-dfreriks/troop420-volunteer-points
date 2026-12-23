@@ -25,13 +25,13 @@
     st.fams = families.map(f => T420.familySummary(
       { ...f, registered_adults: adults.filter(a => a.family_name === f.name && a.registered !== false).length },
       entries.filter(e => e.family_name === f.name)
-    )).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    )).sort((a, b) => a.name.localeCompare(b.name));   // alphabetical
   }
 
+  // Recognition tiers are left for the end-of-year summary; standings show only target met / progress.
   function tierPill(f) {
-    if (!f.tier && f.met) return `<span class="pill met">Target met</span>`;
-    if (!f.tier) return `<span class="mute small">${f.total} of ${f.target}${f.total >= f.target / 2 ? " · halfway" : ""}</span>`;
-    return `<span class="pill ${f.tier.name === "Commitment met" ? "met" : esc(f.tier.name)}">${esc(f.tier.name)}</span>`;
+    if (f.met) return `<span class="pill met">Target met</span>`;
+    return `<span class="mute small">${f.total} of ${f.target}</span>`;
   }
   const bar = f => `<div class="bar"><i class="${f.met ? "met" : ""}" style="width:${f.pct}%"></i></div>`;
 
@@ -44,11 +44,11 @@
         <div class="kpi"><b>${F.length}</b><span>families</span></div>
         <div class="kpi"><b>${met}</b><span>commitment met</span></div>
         <div class="kpi"><b>${tot.toLocaleString()}</b><span>points earned of ${need.toLocaleString()} expected</span></div>
-        <div class="kpi"><b>${F.filter(f => f.tier && f.tier.min >= 250).length}</b><span>Silver or above</span></div>
+        <div class="kpi"><b>${F.length - met}</b><span>still working toward the target</span></div>
       </div>
       <div class="card"><h2>${st.year} family standings</h2>
         <p class="mute small">Every family sees every family's total. Targets shown are the published target only. ${pub ? `Published through ${esc(pub)}.` : ""} Click a family for its tracker.</p>
-        <table><thead><tr><th>Family</th><th class="n">Points</th><th class="n">Target</th><th>Progress</th><th>Recognition</th></tr></thead><tbody>
+        <table><thead><tr><th>Family</th><th class="n">Points</th><th class="n">Target</th><th>Progress</th><th>Status</th></tr></thead><tbody>
         ${F.map(f => `<tr class="click" data-fam="${esc(f.name)}"><td><b>${esc(f.name)}</b></td><td class="n">${f.total}</td><td class="n">${f.target}</td><td>${bar(f)}</td><td>${tierPill(f)}</td></tr>`).join("")
           || `<tr><td colspan="5" class="mute">No families for ${st.year} yet. A committee member imports the TroopWebHost export.</td></tr>`}
         </tbody></table></div>`;
@@ -74,7 +74,7 @@
     return `<div class="card"><a href="#standings" class="small">← All families</a>
       <h2>${esc(f.name)} family · ${st.year}</h2>
       <div class="grid"><div class="kpi"><b>${f.total}</b><span>points counted</span></div><div class="kpi"><b>${f.target}</b><span>target</span></div>
-      <div class="kpi"><b>${Math.max(0, f.target - f.total)}</b><span>to go</span></div><div class="kpi"><b>${f.tier ? esc(f.tier.name) : "-"}</b><span>${f.tier ? esc(f.tier.note) : `recognition starts at ${T420.TIERS[T420.TIERS.length - 1].min}`}</span></div></div>
+      <div class="kpi"><b>${Math.max(0, f.target - f.total)}</b><span>to go</span></div><div class="kpi"><b>${f.pct}%</b><span>${f.met ? "target met" : "of target"}</span></div></div>
       ${bar(f)}
       <h3>Tracker</h3>
       <table class="small"><thead><tr>${["Adult", "Contribution", "Date", "Type", "Points", "Running total", "Logged by", "Audit"].map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>
@@ -136,7 +136,6 @@
   }
 
   function vRules() {
-    const T = T420.TIERS;
     return `<div class="card"><h2>How it works</h2>
       <h3>The expectation</h3><ul>
         <li><b>${T420.TARGET} points per family</b> per Scouting year (1 Jan – 31 Dec, closing with recharter). One target per family, not per Scout.</li>
@@ -148,7 +147,6 @@
       <h3>Rules that keep it honest</h3><ul>
         <li>No double counting inside a role you hold. One post, one claim.</li><li>Your own Scout's transport is not service.</li>
         <li>No caps: every meeting, board and shift counts.</li><li>Points are earned when the work is done.</li></ul>
-      <h3>Recognition</h3><table><tbody>${T.slice().reverse().map(t => `<tr><td><b>${esc(t.name)}</b></td><td class="n">${t.min}${t === T[0] ? "+" : ""}</td><td class="mute">${esc(t.note)}</td></tr>`).join("")}</tbody></table>
       <h3>Where points come from</h3><p>Camping nights and service hours are imported from TroopWebHost's annual summary
         (${cfg.twh.campingNightsPerTrip} nights = one overnight-adult trip at ${T420.BY_ID.overnight.pts}; every ${cfg.twh.serviceHoursPerCredit} service hours = one ${T420.BY_ID.service_volunteer.pts}-point service credit).
         Everything else is self-reported here and verified by the volunteer committee. Disputes go to the committee.</p></div>`;

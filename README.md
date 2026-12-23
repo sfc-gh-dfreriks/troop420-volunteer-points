@@ -28,7 +28,7 @@ A public, static volunteer-points tracker for Troop 420 families, hosted on GitH
   - work that falls inside a post the adult holds (no double counting);
   - possible duplicates;
 - **Committee access:** one shared committee password (Supabase login `COMMITTEE_EMAIL` in `config.js`; the password is set only in Supabase). The committee is small and trusted, so members can approve their own lines; the name typed at sign-in is recorded on each approval.
-- **Recognition:** Commitment met (200), Silver (250), Gold (300), Platinum (400+). Below the target the site shows progress ("120 of 200"), not an award.
+- **Standings** are listed alphabetically and show "Target met" or progress ("120 of 200"). Recognition tiers (Commitment met 200, Silver 250, Gold 300, Platinum 400+) are kept in `rules.js` for the end-of-year summary and are not shown on the site.
 - **Existing lines keep the points they were approved at.** Lines approved under the old list are not re-scored.
 
 ## TroopWebHost import
