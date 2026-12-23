@@ -27,7 +27,7 @@ A public, static volunteer-points tracker for Troop 420 families, hosted on GitH
   - post already claimed;
   - work that falls inside a post the adult holds (no double counting);
   - possible duplicates;
-- **Committee access:** one admin (the volunteer points coordinator) signs in with her own email and password, held only in Supabase and listed in `admins`. She can approve her own lines; her roster name is recorded on each approval. To set it up, add her under Authentication → Users and run `supabase/admin_cutover.sql`.
+- **Committee access:** a few admins sign in with their own email and password, held only in Supabase and listed in `admins`. Admins can approve their own lines; their roster name is recorded on each approval. To set it up, add them under Authentication → Users, run `supabase/admin_cutover.sql`, then set each admin's roster name (the setup guide has the exact statements; it isn't kept in this public repo).
 - **Standings** are listed alphabetically and show "Target met" or progress ("120 of 200"). Recognition tiers (Commitment met 200, Silver 250, Gold 300, Platinum 400+) are kept in `rules.js` for the end-of-year summary and are not shown on the site.
 - **Existing lines keep the points they were approved at.** Lines approved under the old list are not re-scored.
 

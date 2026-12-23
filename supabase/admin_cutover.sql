@@ -1,8 +1,8 @@
--- CUTOVER - committee login for the single admin. Paste the whole file into Supabase -> SQL Editor -> Run.
+-- CUTOVER - committee logins for the admins. Paste the whole file into Supabase -> SQL Editor -> Run.
 -- BEFORE running:
---   Authentication -> Users -> Add user -> the admin's email and a password, tick "Auto Confirm User".
+--   Authentication -> Users -> Add user -> each admin's email and a password, tick "Auto Confirm User".
 --   Authentication -> Providers -> Email -> turn off "Allow new users to sign up".
--- Her email and password are entered there only - neither is in this file or the (public) repo.
+-- Emails and passwords are entered there only - none are in this file or the (public) repo.
 
 -- 1. Test mode off: anonymous visitors can no longer edit or read private data.
 do $$ declare t text; begin
@@ -12,16 +12,18 @@ do $$ declare t text; begin
 revoke insert, update, delete on families, adults, settings from anon;
 revoke select, update, delete on entries from anon;   -- anon keeps INSERT for public claims (entries_claim policy)
 
--- 2. The one Auth user becomes the admin (Julie Huggins on the roster). Stops if there isn't exactly one user.
+-- 2. Every user under Authentication -> Users becomes an admin (the committee: up to 5 people).
+--    Their roster names are set right after this script (see the setup guide); until then the name is
+--    the part of the email before the @. Stops if there are no users or an unexpected number.
 do $$ begin
-  if (select count(*) from auth.users) <> 1 then
-    raise exception 'Expected exactly one user under Authentication -> Users (the admin); found %', (select count(*) from auth.users);
+  if (select count(*) from auth.users) not between 1 and 5 then
+    raise exception 'Expected 1-5 users under Authentication -> Users (the admins); found %', (select count(*) from auth.users);
   end if;
 end $$;
 delete from admins where email = 'committee@troop420bothell.org';
 insert into admins (email, adult_name, is_chair)
-  select email, 'Julie Huggins', false from auth.users
-  on conflict (email) do update set adult_name = excluded.adult_name;
+  select email, split_part(email, '@', 1), false from auth.users
+  on conflict (email) do nothing;
 
 -- ===== scout_links.sql =====
 -- MIGRATION - Scout <-> adult links (admin-only) and tighter claim/approval rules.
