@@ -1,8 +1,8 @@
--- CUTOVER - shared committee password. Paste the whole file into Supabase -> SQL Editor -> Run.
--- BEFORE running: Authentication -> Users -> Add user -> email committee@troop420bothell.org
--- (the COMMITTEE_EMAIL in config.js), the committee password, and tick "Auto Confirm User".
--- The password is set there only; it is not in this file or anywhere in the repo.
--- Then: Authentication -> Providers -> Email -> turn off "Allow new users to sign up".
+-- CUTOVER - committee login for the single admin. Paste the whole file into Supabase -> SQL Editor -> Run.
+-- BEFORE running:
+--   Authentication -> Users -> Add user -> the admin's email and a password, tick "Auto Confirm User".
+--   Authentication -> Providers -> Email -> turn off "Allow new users to sign up".
+-- Her email and password are entered there only - neither is in this file or the (public) repo.
 
 -- 1. Test mode off: anonymous visitors can no longer edit or read private data.
 do $$ declare t text; begin
@@ -12,9 +12,16 @@ do $$ declare t text; begin
 revoke insert, update, delete on families, adults, settings from anon;
 revoke select, update, delete on entries from anon;   -- anon keeps INSERT for public claims (entries_claim policy)
 
--- 2. The shared login is the committee. Members may approve their own lines; the typed name is recorded.
-insert into admins (email, adult_name, is_chair) values ('committee@troop420bothell.org', 'Committee (shared login)', false)
-  on conflict (email) do nothing;
+-- 2. The one Auth user becomes the admin (Julie Huggins on the roster). Stops if there isn't exactly one user.
+do $$ begin
+  if (select count(*) from auth.users) <> 1 then
+    raise exception 'Expected exactly one user under Authentication -> Users (the admin); found %', (select count(*) from auth.users);
+  end if;
+end $$;
+delete from admins where email = 'committee@troop420bothell.org';
+insert into admins (email, adult_name, is_chair)
+  select email, 'Julie Huggins', false from auth.users
+  on conflict (email) do update set adult_name = excluded.adult_name;
 
 -- ===== scout_links.sql =====
 -- MIGRATION - Scout <-> adult links (admin-only) and tighter claim/approval rules.
